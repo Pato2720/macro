@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -28,6 +28,8 @@
   --accent:#5FB38A;--accent-ink:#0E1A14;--p:#E07A61;--c:#E5B456;--f:#7E9FD0;--kcal:#5FB38A;}
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+input,textarea,select{font-size:16px!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"DM Sans",system-ui,sans-serif;font-size:16px}
 body{padding:env(safe-area-inset-top) 0 calc(110px + env(safe-area-inset-bottom))}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
@@ -144,7 +146,7 @@ details.guide code{background:var(--soft);padding:1px 5px;border-radius:5px;font
 
 .banner a{color:var(--accent);font-weight:600}
 .banner .close{float:right;margin:-4px -4px 0 8px;font-size:18px;color:var(--muted)}
-.keybox{font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.keybox{font-family:ui-monospace,Menlo,monospace;font-size:16px}
 .steps{margin:0 0 14px;padding-left:20px;font-size:15px;line-height:1.5}
 .steps a{color:var(--accent);font-weight:600}
 hr{border:0;border-top:1px solid var(--line);margin:18px 0}
@@ -222,6 +224,11 @@ function guessMeal(){const h=new Date().getHours();return h<11?"desayuno":h<17?"
 function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("on");clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove("on"),2800)}
 function totalsOf(items,mult){const m=mult||1;return (items||[]).reduce((a,i)=>({kcal:a.kcal+num(i.kcal)*m,p:a.p+num(i.p)*m,c:a.c+num(i.c)*m,f:a.f+num(i.f)*m}),{kcal:0,p:0,c:0,f:0})}
 function dayTotals(day){return (day.entries||[]).reduce((a,e)=>{const t=totalsOf(e.items,e.mult);return{kcal:a.kcal+t.kcal,p:a.p+t.p,c:a.c+t.c,f:a.f+t.f}},{kcal:0,p:0,c:0,f:0})}
+
+/* ---------- no zoom: pinch, double tap, or focusing a field ---------- */
+["gesturestart","gesturechange","gestureend"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
+document.addEventListener("touchmove",e=>{if(e.scale!==undefined&&e.scale!==1)e.preventDefault()},{passive:false});
+// double-tap zoom is turned off with touch-action:manipulation in the CSS, so fast taps on buttons still register
 
 /* ---------- storage: IndexedDB with localStorage fallback ---------- */
 const DB=(function(){
