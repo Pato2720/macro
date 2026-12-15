@@ -752,6 +752,16 @@ function ago(t){if(!t)return "";const m=Math.round((Date.now()-t)/60000);return 
 function runShortcut(){S.ranShortcutAt=Date.now();location.href="shortcuts://run-shortcut?name="+encodeURIComponent(SHORTCUT)}
 
 /* --- setup assistant --- */
+function aiPrompt(putUrl,tok){return `Crea un atajo llamado "${SHORTCUT}" que haga exactamente esto:
+1. Buscar muestras de salud de tipo Energía activa con fecha de inicio en los últimos 3 días, agrupadas por día.
+2. Repetir con cada muestra y crear un texto así: activa= seguido de la fecha de inicio con formato personalizado yyyy-MM-dd, luego el carácter | y luego el valor.
+3. Buscar muestras de salud de tipo Entrenamientos con fecha de inicio en los últimos 3 días.
+4. Repetir con cada entrenamiento y crear un texto así: entreno= seguido de la fecha de inicio con formato yyyy-MM-dd, |, el tipo de entrenamiento, |, la duración, |, la energía activa.
+5. Crear un texto con la primera línea MACROS-SALUD, después los resultados del paso 2 y después los resultados del paso 4, cada uno en su propia línea.
+6. Codificar ese texto en Base64 sin saltos de línea.
+7. Obtener contenido de URL con método PUT a la dirección ${putUrl} seguida de la fecha actual con formato yyyyMMdd-HHmmss y luego .txt. Agregar el encabezado Authorization con el valor Bearer ${tok}. Cuerpo de la solicitud JSON con dos campos de texto: message con el valor salud, y content con el texto codificado en Base64 del paso 6.
+8. Ejecutar este atajo automáticamente, sin preguntar y sin notificar, cuando abra WhatsApp y cuando termine cualquier entrenamiento del Apple Watch.`}
+
 function copyBtn(label,value){return `<button class="chip" data-copy="${esc(value)}">📋 ${esc(label)}</button>`}
 function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);const t=b.textContent;b.textContent="✓ Copiado";setTimeout(()=>b.textContent=t,1400)}catch(e){toast("No pude copiar")}})}
 function openHealthSetup(){
@@ -772,7 +782,9 @@ function openHealthSetup(){
     <button class="btn primary" style="width:100%;height:46px" id="ghTest">${ready?"Volver a probar":"Conectar"}</button>
     <div class="muted" id="ghSt" style="margin-top:8px">${ready?`<span class="ok">Conectado ✓</span> ${esc(owner)}/${esc(repo)}`:""}</div></div>
   <div class="item" id="stepSc" style="${ready?"":"opacity:.45;pointer-events:none"}"><b>3 · Crea el atajo “${SHORTCUT}”</b>
-    <div class="muted" style="margin:6px 0 8px">En la app <b>Atajos</b> toca <b>+</b>, nómbralo <b>${SHORTCUT}</b> y agrega estas acciones en orden. Los botones copian el texto exacto.</div>
+    <div class="note" style="margin:8px 0 10px"><b>Con iOS 27 (más fácil):</b> en Atajos toca <b>+</b>, pega esta instrucción donde dice “¿Qué quieres que haga tu atajo?” y revisa que las acciones coincidan con los pasos de abajo.
+      <div class="chips" style="margin:8px 0 0">${copyBtn("Copiar instrucción para Atajos",aiPrompt(putUrl,tok))}</div></div>
+    <div class="muted" style="margin:6px 0 8px">O a mano: en la app <b>Atajos</b> toca <b>+</b>, nómbralo <b>${SHORTCUT}</b> y agrega estas acciones en orden. Los botones copian el texto exacto.</div>
     <ol class="steps" style="font-size:14px">
       <li><b>Buscar muestras de salud</b> · Tipo: Energía activa · Fecha de inicio: <i>en los últimos 3 días</i>.</li>
       <li><b>Repetir con cada elemento</b> y adentro un <b>Texto</b>: escribe <code>activa=</code>, inserta <i>Elemento de repetición</i> → propiedad <i>Fecha de inicio</i> con formato personalizado <code>yyyy-MM-dd</code>, escribe <code>|</code> e inserta <i>Elemento de repetición</i> → <i>Valor</i>.<div class="chips" style="margin:6px 0 0">${copyBtn("activa=","activa=")}${copyBtn("yyyy-MM-dd","yyyy-MM-dd")}</div></li>
