@@ -65,6 +65,7 @@ svg{display:block}
 .wd.today .l{color:var(--red)}
 .wd.sel .l{background:var(--text);color:#000}
 .wd.future{opacity:.3;pointer-events:none}
+.wd svg{width:clamp(28px,8.6vw,36px);height:auto}
 
 /* cards */
 .card{background:var(--card);border-radius:16px;padding:clamp(13px,4vw,18px)}
@@ -130,7 +131,7 @@ button.row:active,a.row:active{background:var(--card2)}
 .btn.blue{background:var(--blue);color:#fff}
 .btn.gray,.btn.ghost{background:var(--card2);color:var(--text)}
 .btn:disabled{opacity:.4}
-.btn .ic{width:20px;height:20px}
+.btn .ic{width:20px;height:20px;transform:translateY(-1px)}
 .btns{display:flex;gap:var(--gap);margin-top:14px}
 .btns .btn{flex:1 1 0}
 .danger{color:var(--danger)!important}
@@ -139,7 +140,12 @@ button.row:active,a.row:active{background:var(--card2)}
 
 /* empty states / banners */
 .empty{text-align:center;padding:26px 18px}
-.empty .ic{width:40px;height:40px;margin:0 auto 10px;color:var(--ter)}
+.empty .hero{width:clamp(56px,16vw,66px);height:clamp(56px,16vw,66px);border-radius:20px;margin:2px auto 14px;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.empty .hero.green{background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green)}
+.empty .hero .ic{width:52%;height:52%}
+.empty .btn{max-width:340px;margin:0 auto}
+.empty .btn .ic{width:21px;height:21px}
 .empty .t{font-size:var(--fs);font-weight:600;margin-bottom:4px}
 .empty .d{font-size:var(--fs-sm);color:var(--sec);margin-bottom:16px;line-height:1.4}
 .banner{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:14px;padding:12px 14px;margin:4px 0 12px;font-size:var(--fs-sm);line-height:1.4;color:var(--sec)}
@@ -284,7 +290,7 @@ button.row,.action-list button{transition:background .15s}
 @keyframes sheetIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .toast{transition:opacity .25s,transform .45s cubic-bezier(.2,1.35,.3,1)}
 .item{animation:sheetIn .3s cubic-bezier(.2,.8,.2,1) both}
-.empty .ic{animation:pop .5s cubic-bezier(.3,1.4,.5,1) both}
+.empty .hero{animation:pop .5s cubic-bezier(.3,1.4,.5,1) both}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
@@ -337,7 +343,7 @@ const P={
   plus:'<path d="M12 5v14M5 12h14"/>',
   chart:'<path d="M5 20V11M10 20V5M15 20v-7M20 20V9"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5"/><circle cx="12" cy="12" r="7"/>',
-  camera:'<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.3-2h5l1.3 2h1.7A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
+  camera:'<path d="M3.2 9.2A2.7 2.7 0 0 1 5.9 6.5h1.6l1.1-1.6c.35-.5.9-.8 1.5-.8h3.8c.6 0 1.15.3 1.5.8l1.1 1.6h1.6a2.7 2.7 0 0 1 2.7 2.7v8.1a2.7 2.7 0 0 1-2.7 2.7H5.9a2.7 2.7 0 0 1-2.7-2.7z"/><circle cx="12" cy="13.1" r="3.7"/>',
   text:'<path d="M5 6h14M5 11h14M5 16h9"/>',
   pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
   chevL:'<path d="M15 5l-7 7 7 7"/>',chevR:'<path d="M9 5l7 7-7 7"/>',
@@ -405,7 +411,9 @@ function ringArc(cx,r,frac,color,w,key){
   const track=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-opacity=".22" stroke-width="${w}"/>`;
   // arcs start empty and are filled by animateIn(), from the value they showed last time
   const arc=(len,k,extra)=>`<circle data-arc="${k}" data-to="${len} ${C}" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" style="stroke-dasharray:${len<=0.01?0:len} ${C}" transform="rotate(-90 ${cx} ${cx})" ${extra||""}/>`;
-  let out=track+arc(f<=0.001?0:C*Math.min(f,1),key);
+  // an empty ring shows only its track: a zero-length round-capped arc would leave a dot
+  if(f<=0.001){delete prevArc[key];delete prevArc[key+"o"];return track}
+  let out=track+arc(C*Math.min(f,1),key);
   if(f>1){const o=Math.min(f-1,1);out+=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C*o} ${C}" transform="rotate(${-90+360*o-2} ${cx} ${cx})" style="filter:blur(2px)"/>`+arc(C*o,key+"o")}
   return out;
 }
@@ -572,9 +580,10 @@ function weekStrip(){
   const days=weekOf(S.date),today=startOfDay(new Date());
   const canNext=days[6]<today;
   return `<div class="week"><button class="nav" id="wPrev" aria-label="Semana anterior">${ic("chevL")}</button>
-  ${days.map(d=>{const k=keyOf(d),day=S.week[k];const t=day?dayTotals(day).kcal:0;const fut=d>today;
+  ${days.map(d=>{const k=keyOf(d),day=S.week[k],fut=d>today;const t=day?dayTotals(day):{kcal:0,p:0};const b=day?burnedOf(day):0;
     const L=d.toLocaleDateString("es-MX",{weekday:"narrow"}).toUpperCase();
-    return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(30,[{frac:fut?0:t/(targetOf(day)||1),color:css("--red")}],"w"+k)}</button>`}).join("")}
+    const rings=fut?[0,0,0]:[t.kcal/(targetOf(day)||1),t.p/(S.goals.p||1),b/(S.goals.move||1)];
+    return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(34,[{frac:rings[0],color:css("--red")},{frac:rings[1],color:css("--green")},{frac:rings[2],color:css("--cyan")}],"w"+k)}</button>`}).join("")}
   <button class="nav" id="wNext" aria-label="Semana siguiente" ${canNext?"":"disabled"}>${ic("chevR")}</button></div>`;
 }
 function headDate(title,extra){
@@ -599,7 +608,7 @@ function viewHoy(){
     return `<div class="list icons"><div class="row grouphead"><div class="main"><div class="t1">${n}</div></div><div class="side num">${fmt(kc)} kcal</div></div>
     ${list.map(e=>{const tt=totalsOf(e.items,e.mult);return `<button class="row" data-entry="${esc(e.id)}">${e.thumb?`<img class="thumb" src="${esc(e.thumb)}" alt="">`:`<div class="badgeic" style="background:color-mix(in srgb,var(${c}) 20%,transparent);color:var(${c})">${ic(k)}</div>`}
       <div class="main"><div class="t1">${esc(e.name||"Comida")}</div><div class="t2 num">P ${r0(tt.p)} · C ${r0(tt.c)} · G ${r0(tt.f)}</div></div><div class="val">${fmt(tt.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`}).join("")
-    :`<div class="card empty">${ic("camera")}<div class="t">${isToday(S.date)?"Aún no registras comidas hoy":"Sin comidas este día"}</div><div class="d">Toma una foto de tu plato y la IA calcula las calorías y los macros por ti.</div><button class="btn primary" id="emptyScan">${ic("camera")}Escanear comida</button></div>`;
+    :`<div class="card empty"><div class="hero">${ic("camera")}</div><div class="t">${isToday(S.date)?"Aún no registras comidas hoy":"Sin comidas este día"}</div><div class="d">Toma una foto de tu plato y la IA calcula las calorías y los macros por ti.</div><button class="btn primary" id="emptyScan">${ic("camera")}Escanear comida</button></div>`;
   const ws=(S.day.workouts||[]);
   return `${headDate("Resumen")}${installBanner()}${weekStrip()}<div class="dz">
   <div class="card tap" id="ringCard"><div class="rings">${rings}
@@ -644,7 +653,7 @@ function viewActividad(){
   ${ws.length?`<div class="list icons">${ws.map(w=>{const t=wtypeOf(w.type);return `<button class="row" data-w="${esc(w.id)}"><div class="badgeic" style="background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)">${ic(t[0])}</div>
     <div class="main"><div class="t1">${esc(w.name||t[1])}${w.source==="salud"?`<span class="pill">${ic("watch")}Watch</span>`:""}</div><div class="t2">${fmtMin(w.min)}${w.source==="salud"?" · incluido en activas":""}</div></div>
     <div class="val" style="color:var(--green)">${fmt(w.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`
-  :`<div class="card empty">${ic("correr")}<div class="t">Sin entrenamientos</div><div class="d">${ready?"Los entrenamientos de tu Apple Watch aparecen aquí solos.":"Agrégalos a mano o conecta tu Apple Watch para que aparezcan solos."}</div><button class="btn gray" id="aAdd2">${ic("plus")}Agregar entrenamiento</button></div>`}
+  :`<div class="card empty"><div class="hero green">${ic("correr")}</div><div class="t">Sin entrenamientos</div><div class="d">${ready?"Los entrenamientos de tu Apple Watch aparecen aquí solos.":"Agrégalos a mano o conecta tu Apple Watch para que aparezcan solos."}</div><button class="btn gray" id="aAdd2">${ic("plus")}Agregar entrenamiento</button></div>`}
   ${ready?`<div class="foot">Si una automatización no corrió, puedes <button class="link" id="aForce" style="font-size:13px">pedirle los datos al iPhone</button> (abre Atajos).</div>`:""}</div>`;
 }
 function viewTendencias(){

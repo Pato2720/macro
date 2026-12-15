@@ -9,7 +9,7 @@ const P={
   plus:'<path d="M12 5v14M5 12h14"/>',
   chart:'<path d="M5 20V11M10 20V5M15 20v-7M20 20V9"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5"/><circle cx="12" cy="12" r="7"/>',
-  camera:'<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.3-2h5l1.3 2h1.7A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
+  camera:'<path d="M3.2 9.2A2.7 2.7 0 0 1 5.9 6.5h1.6l1.1-1.6c.35-.5.9-.8 1.5-.8h3.8c.6 0 1.15.3 1.5.8l1.1 1.6h1.6a2.7 2.7 0 0 1 2.7 2.7v8.1a2.7 2.7 0 0 1-2.7 2.7H5.9a2.7 2.7 0 0 1-2.7-2.7z"/><circle cx="12" cy="13.1" r="3.7"/>',
   text:'<path d="M5 6h14M5 11h14M5 16h9"/>',
   pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
   chevL:'<path d="M15 5l-7 7 7 7"/>',chevR:'<path d="M9 5l7 7-7 7"/>',
@@ -77,7 +77,9 @@ function ringArc(cx,r,frac,color,w,key){
   const track=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-opacity=".22" stroke-width="${w}"/>`;
   // arcs start empty and are filled by animateIn(), from the value they showed last time
   const arc=(len,k,extra)=>`<circle data-arc="${k}" data-to="${len} ${C}" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" style="stroke-dasharray:${len<=0.01?0:len} ${C}" transform="rotate(-90 ${cx} ${cx})" ${extra||""}/>`;
-  let out=track+arc(f<=0.001?0:C*Math.min(f,1),key);
+  // an empty ring shows only its track: a zero-length round-capped arc would leave a dot
+  if(f<=0.001){delete prevArc[key];delete prevArc[key+"o"];return track}
+  let out=track+arc(C*Math.min(f,1),key);
   if(f>1){const o=Math.min(f-1,1);out+=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C*o} ${C}" transform="rotate(${-90+360*o-2} ${cx} ${cx})" style="filter:blur(2px)"/>`+arc(C*o,key+"o")}
   return out;
 }

@@ -68,9 +68,10 @@ function weekStrip(){
   const days=weekOf(S.date),today=startOfDay(new Date());
   const canNext=days[6]<today;
   return `<div class="week"><button class="nav" id="wPrev" aria-label="Semana anterior">${ic("chevL")}</button>
-  ${days.map(d=>{const k=keyOf(d),day=S.week[k];const t=day?dayTotals(day).kcal:0;const fut=d>today;
+  ${days.map(d=>{const k=keyOf(d),day=S.week[k],fut=d>today;const t=day?dayTotals(day):{kcal:0,p:0};const b=day?burnedOf(day):0;
     const L=d.toLocaleDateString("es-MX",{weekday:"narrow"}).toUpperCase();
-    return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(30,[{frac:fut?0:t/(targetOf(day)||1),color:css("--red")}],"w"+k)}</button>`}).join("")}
+    const rings=fut?[0,0,0]:[t.kcal/(targetOf(day)||1),t.p/(S.goals.p||1),b/(S.goals.move||1)];
+    return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(34,[{frac:rings[0],color:css("--red")},{frac:rings[1],color:css("--green")},{frac:rings[2],color:css("--cyan")}],"w"+k)}</button>`}).join("")}
   <button class="nav" id="wNext" aria-label="Semana siguiente" ${canNext?"":"disabled"}>${ic("chevR")}</button></div>`;
 }
 function headDate(title,extra){
@@ -95,7 +96,7 @@ function viewHoy(){
     return `<div class="list icons"><div class="row grouphead"><div class="main"><div class="t1">${n}</div></div><div class="side num">${fmt(kc)} kcal</div></div>
     ${list.map(e=>{const tt=totalsOf(e.items,e.mult);return `<button class="row" data-entry="${esc(e.id)}">${e.thumb?`<img class="thumb" src="${esc(e.thumb)}" alt="">`:`<div class="badgeic" style="background:color-mix(in srgb,var(${c}) 20%,transparent);color:var(${c})">${ic(k)}</div>`}
       <div class="main"><div class="t1">${esc(e.name||"Comida")}</div><div class="t2 num">P ${r0(tt.p)} · C ${r0(tt.c)} · G ${r0(tt.f)}</div></div><div class="val">${fmt(tt.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`}).join("")
-    :`<div class="card empty">${ic("camera")}<div class="t">${isToday(S.date)?"Aún no registras comidas hoy":"Sin comidas este día"}</div><div class="d">Toma una foto de tu plato y la IA calcula las calorías y los macros por ti.</div><button class="btn primary" id="emptyScan">${ic("camera")}Escanear comida</button></div>`;
+    :`<div class="card empty"><div class="hero">${ic("camera")}</div><div class="t">${isToday(S.date)?"Aún no registras comidas hoy":"Sin comidas este día"}</div><div class="d">Toma una foto de tu plato y la IA calcula las calorías y los macros por ti.</div><button class="btn primary" id="emptyScan">${ic("camera")}Escanear comida</button></div>`;
   const ws=(S.day.workouts||[]);
   return `${headDate("Resumen")}${installBanner()}${weekStrip()}<div class="dz">
   <div class="card tap" id="ringCard"><div class="rings">${rings}
@@ -140,7 +141,7 @@ function viewActividad(){
   ${ws.length?`<div class="list icons">${ws.map(w=>{const t=wtypeOf(w.type);return `<button class="row" data-w="${esc(w.id)}"><div class="badgeic" style="background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)">${ic(t[0])}</div>
     <div class="main"><div class="t1">${esc(w.name||t[1])}${w.source==="salud"?`<span class="pill">${ic("watch")}Watch</span>`:""}</div><div class="t2">${fmtMin(w.min)}${w.source==="salud"?" · incluido en activas":""}</div></div>
     <div class="val" style="color:var(--green)">${fmt(w.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`
-  :`<div class="card empty">${ic("correr")}<div class="t">Sin entrenamientos</div><div class="d">${ready?"Los entrenamientos de tu Apple Watch aparecen aquí solos.":"Agrégalos a mano o conecta tu Apple Watch para que aparezcan solos."}</div><button class="btn gray" id="aAdd2">${ic("plus")}Agregar entrenamiento</button></div>`}
+  :`<div class="card empty"><div class="hero green">${ic("correr")}</div><div class="t">Sin entrenamientos</div><div class="d">${ready?"Los entrenamientos de tu Apple Watch aparecen aquí solos.":"Agrégalos a mano o conecta tu Apple Watch para que aparezcan solos."}</div><button class="btn gray" id="aAdd2">${ic("plus")}Agregar entrenamiento</button></div>`}
   ${ready?`<div class="foot">Si una automatización no corrió, puedes <button class="link" id="aForce" style="font-size:13px">pedirle los datos al iPhone</button> (abre Atajos).</div>`:""}</div>`;
 }
 function viewTendencias(){

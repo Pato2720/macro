@@ -49,6 +49,7 @@ svg{display:block}
 .wd.today .l{color:var(--red)}
 .wd.sel .l{background:var(--text);color:#000}
 .wd.future{opacity:.3;pointer-events:none}
+.wd svg{width:clamp(28px,8.6vw,36px);height:auto}
 
 /* cards */
 .card{background:var(--card);border-radius:16px;padding:clamp(13px,4vw,18px)}
@@ -114,7 +115,7 @@ button.row:active,a.row:active{background:var(--card2)}
 .btn.blue{background:var(--blue);color:#fff}
 .btn.gray,.btn.ghost{background:var(--card2);color:var(--text)}
 .btn:disabled{opacity:.4}
-.btn .ic{width:20px;height:20px}
+.btn .ic{width:20px;height:20px;transform:translateY(-1px)}
 .btns{display:flex;gap:var(--gap);margin-top:14px}
 .btns .btn{flex:1 1 0}
 .danger{color:var(--danger)!important}
@@ -123,7 +124,12 @@ button.row:active,a.row:active{background:var(--card2)}
 
 /* empty states / banners */
 .empty{text-align:center;padding:26px 18px}
-.empty .ic{width:40px;height:40px;margin:0 auto 10px;color:var(--ter)}
+.empty .hero{width:clamp(56px,16vw,66px);height:clamp(56px,16vw,66px);border-radius:20px;margin:2px auto 14px;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.empty .hero.green{background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green)}
+.empty .hero .ic{width:52%;height:52%}
+.empty .btn{max-width:340px;margin:0 auto}
+.empty .btn .ic{width:21px;height:21px}
 .empty .t{font-size:var(--fs);font-weight:600;margin-bottom:4px}
 .empty .d{font-size:var(--fs-sm);color:var(--sec);margin-bottom:16px;line-height:1.4}
 .banner{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:14px;padding:12px 14px;margin:4px 0 12px;font-size:var(--fs-sm);line-height:1.4;color:var(--sec)}
@@ -268,7 +274,7 @@ button.row,.action-list button{transition:background .15s}
 @keyframes sheetIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .toast{transition:opacity .25s,transform .45s cubic-bezier(.2,1.35,.3,1)}
 .item{animation:sheetIn .3s cubic-bezier(.2,.8,.2,1) both}
-.empty .ic{animation:pop .5s cubic-bezier(.3,1.4,.5,1) both}
+.empty .hero{animation:pop .5s cubic-bezier(.3,1.4,.5,1) both}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
