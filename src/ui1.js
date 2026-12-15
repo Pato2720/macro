@@ -130,26 +130,35 @@ function bindSeg(id,cb){
 /* ---------- fit the screen and the keyboard ----------
    The app is a fixed frame (content scrolls inside, tab bar sits below it). When the keyboard opens,
    sheets sit on top of it, and when it closes iOS's leftover page shift is undone so nothing floats up. */
-let healViewport=()=>{};
+let healViewport=()=>{},applyFullHeight=()=>{};
 /* iOS Home Screen apps (seen on iOS 27, iPhone 13 Pro Max): the app is drawn from the very top of the screen
    (under the clock) but its window height comes up short by the top safe area (812 vs 771), leaving a black band
    at the bottom. 100lvh / 100vh still report the true height, so in app mode the frame uses that instead. */
 (function fullHeight(){
   const root=document.documentElement;
-  const standalone=window.navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
-  root.classList.toggle("standalone",standalone);
-  if(!standalone)return;
-  const probe=v=>{const d=document.createElement("div");d.style.cssText=`position:absolute;top:0;left:0;width:1px;visibility:hidden;pointer-events:none;height:${v}`;(document.body||root).appendChild(d);const h=d.getBoundingClientRect().height;d.remove();return h};
+  const isApp=()=>window.navigator.standalone===true||matchMedia("(display-mode: standalone)").matches||matchMedia("(display-mode: fullscreen)").matches;
+  const probe=v=>{const d=document.createElement("div");d.style.cssText=`position:fixed;top:0;left:0;width:1px;visibility:hidden;pointer-events:none;height:${v}`;(document.body||root).appendChild(d);const h=d.getBoundingClientRect().height;d.remove();return h};
   const apply=()=>{
+    // app mode is re-checked every time: on some iOS versions it is not reported yet at launch
+    const app=isApp();root.classList.toggle("standalone",app);
+    if(!app){root.classList.remove("tallfix");root.style.removeProperty("--appH");return}
     const full=Math.max(probe("100lvh")||0,probe("100vh")||0);
     const tall=full>window.innerHeight+2&&full<=screen.height+60;
     root.classList.toggle("tallfix",tall);
     if(tall)root.style.setProperty("--appH",full+"px");else root.style.removeProperty("--appH");
   };
-  apply();
+  applyFullHeight=apply;
+  // the page is a hair taller than the window here, so iOS may let it slide; keep it pinned to the top
+  window.addEventListener("scroll",()=>{if(root.classList.contains("tallfix")&&window.scrollY&&!root.classList.contains("kb-open"))window.scrollTo(0,0)},{passive:true});
+  // iOS can report the full height at launch and trim it a moment later without a resize event,
+  // so check again several times while the app settles, and whenever sizes change.
+  apply();[50,200,500,1000,2000,4000].forEach(t=>setTimeout(apply,t));
   window.addEventListener("resize",()=>setTimeout(apply,60));
+  if(window.visualViewport)window.visualViewport.addEventListener("resize",()=>setTimeout(apply,60));
   window.addEventListener("orientationchange",()=>setTimeout(apply,350));
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(apply,120)});
+  window.addEventListener("pageshow",()=>setTimeout(apply,60));
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){setTimeout(apply,120);setTimeout(apply,800)}});
+  setInterval(()=>{if(!document.hidden)apply()},5000);
 })();
 (function fitViewport(){
   const vv=window.visualViewport,root=document.documentElement;

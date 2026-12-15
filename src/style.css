@@ -300,5 +300,8 @@ button.row,.action-list button{transition:background .15s}
 .item.locked{opacity:.5}
 .item.locked .chip,.item.locked .btn{filter:grayscale(1)}
 
-/* app mode with a short window (see fullHeight in the code): the frame takes the true screen height */
-.tallfix body{bottom:auto;height:var(--appH)}
+/* App mode with a short window (see fullHeight in the code). iOS does not paint position:fixed content in the
+   last strip of the screen, but it does paint normal page content there. So the frame becomes an ordinary
+   page exactly as tall as the real screen, with nothing fixed: overlays are positioned inside it. */
+html.tallfix{height:var(--appH);overflow:hidden}
+.tallfix body{position:relative;top:auto;left:auto;right:auto;bottom:auto;height:var(--appH);width:100%}

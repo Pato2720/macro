@@ -245,6 +245,7 @@ function openNoNewData(prev){
 }
 
 function openDiag(){
+  applyFullHeight();
   const probe=v=>{const d=document.createElement("div");d.style.cssText=`position:fixed;top:0;left:0;width:1px;visibility:hidden;height:${v}`;document.body.appendChild(d);const h=Math.round(d.getBoundingClientRect().height);d.remove();return h};
   const inset=side=>{const d=document.createElement("div");d.style.cssText=`position:fixed;visibility:hidden;padding-${side}:env(safe-area-inset-${side})`;document.body.appendChild(d);const v=parseFloat(getComputedStyle(d)["padding"+side[0].toUpperCase()+side.slice(1)])||0;d.remove();return Math.round(v)};
   const vv=window.visualViewport,tb=$("#tabbar").getBoundingClientRect(),bd=document.body.getBoundingClientRect();
@@ -255,7 +256,8 @@ function openDiag(){
     ["vh · dvh · lvh · svh",`${probe("100vh")} · ${probe("100dvh")} · ${probe("100lvh")} · ${probe("100svh")}`],
     ["Margen seguro arriba / abajo",`${inset("top")} / ${inset("bottom")}`],["Cuerpo de la app",`arriba ${Math.round(bd.top)} · abajo ${Math.round(bd.bottom)}`],
     ["Barra inferior",`arriba ${Math.round(tb.top)} · abajo ${Math.round(tb.bottom)}`],["Diferencia pantalla − ventana",`${screen.height-innerHeight} px`],
-    ["Corrección de altura",document.documentElement.classList.contains("tallfix")?`activa · ${getComputedStyle(document.documentElement).getPropertyValue("--appH").trim()}`:"no necesaria"]];
+    ["Corrección de altura",document.documentElement.classList.contains("tallfix")?`activa · ${getComputedStyle(document.documentElement).getPropertyValue("--appH").trim()}`:"no necesaria"],
+    ["Marco de la app",getComputedStyle(document.body).position==="fixed"?"fijo":"página normal"],["Versión","1.4"]];
   openSheet(`<div class="muted" style="margin:4px 2px 12px">Toma captura de esta pantalla y mándamela. Si viste la franja negra, ábrelo justo cuando aparezca.</div>
   <div class="list" style="background:var(--card2)">${rows.map(([k,v])=>`<div class="row"><div class="main"><div class="t1" style="font-size:var(--fs-sm)">${k}</div></div><div class="side num" style="font-size:var(--fs-sm)">${v}</div></div>`).join("")}</div>`,
   {title:"Diagnóstico",left:"Cerrar",right:""});
