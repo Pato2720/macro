@@ -187,9 +187,9 @@ button.row:active,a.row:active{background:var(--card2)}
 .tab.add .ic{width:26px;height:26px}
 
 /* sheets */
-.scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s;z-index:10}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s;z-index:10}
 .scrim.on{opacity:1;pointer-events:auto}
-.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;z-index:11;background:var(--card);border-radius:14px 14px 0 0;
+.sheet{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;z-index:11;background:var(--card);border-radius:14px 14px 0 0;
   max-height:calc(100% - env(safe-area-inset-top) - 10px);
   display:flex;flex-direction:column;transform:translateY(102%);transition:transform .32s cubic-bezier(.2,.85,.25,1)}
 .sheet.on{transform:none}
@@ -259,7 +259,7 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .sheet .item .field{margin:8px 0}
 
 /* toast */
-.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 18px + var(--kb,0px));transform:translateX(-50%) translateY(12px);
+.toast{position:absolute;left:50%;bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 18px + var(--kb,0px));transform:translateX(-50%) translateY(12px);
   background:rgba(58,58,60,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);color:#fff;padding:11px 16px;border-radius:14px;font-size:var(--fs-sm);font-weight:500;
   opacity:0;transition:.25s;z-index:20;pointer-events:none;max-width:88vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .toast.on{opacity:1;transform:translateX(-50%)}
@@ -315,6 +315,9 @@ button.row,.action-list button{transition:background .15s}
 
 .item.locked{opacity:.5}
 .item.locked .chip,.item.locked .btn{filter:grayscale(1)}
+
+/* app mode with a short window (see fullHeight in the code): the frame takes the true screen height */
+.tallfix body{bottom:auto;height:var(--appH)}
 
 </style>
 </head>
@@ -470,6 +473,26 @@ function bindSeg(id,cb){
    The app is a fixed frame (content scrolls inside, tab bar sits below it). When the keyboard opens,
    sheets sit on top of it, and when it closes iOS's leftover page shift is undone so nothing floats up. */
 let healViewport=()=>{};
+/* iOS Home Screen apps (seen on iOS 27, iPhone 13 Pro Max): the app is drawn from the very top of the screen
+   (under the clock) but its window height comes up short by the top safe area (812 vs 771), leaving a black band
+   at the bottom. 100lvh / 100vh still report the true height, so in app mode the frame uses that instead. */
+(function fullHeight(){
+  const root=document.documentElement;
+  const standalone=window.navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
+  root.classList.toggle("standalone",standalone);
+  if(!standalone)return;
+  const probe=v=>{const d=document.createElement("div");d.style.cssText=`position:absolute;top:0;left:0;width:1px;visibility:hidden;pointer-events:none;height:${v}`;(document.body||root).appendChild(d);const h=d.getBoundingClientRect().height;d.remove();return h};
+  const apply=()=>{
+    const full=Math.max(probe("100lvh")||0,probe("100vh")||0);
+    const tall=full>window.innerHeight+2&&full<=screen.height+60;
+    root.classList.toggle("tallfix",tall);
+    if(tall)root.style.setProperty("--appH",full+"px");else root.style.removeProperty("--appH");
+  };
+  apply();
+  window.addEventListener("resize",()=>setTimeout(apply,60));
+  window.addEventListener("orientationchange",()=>setTimeout(apply,350));
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(apply,120)});
+})();
 (function fitViewport(){
   const vv=window.visualViewport,root=document.documentElement;
   const fit=()=>{
@@ -813,7 +836,8 @@ function openDiag(){
     ["Área visible",vv?`${Math.round(vv.height)} · desp. ${Math.round(vv.offsetTop)}`:"—"],["documentElement",document.documentElement.clientHeight],
     ["vh · dvh · lvh · svh",`${probe("100vh")} · ${probe("100dvh")} · ${probe("100lvh")} · ${probe("100svh")}`],
     ["Margen seguro arriba / abajo",`${inset("top")} / ${inset("bottom")}`],["Cuerpo de la app",`arriba ${Math.round(bd.top)} · abajo ${Math.round(bd.bottom)}`],
-    ["Barra inferior",`arriba ${Math.round(tb.top)} · abajo ${Math.round(tb.bottom)}`],["Diferencia pantalla − ventana",`${screen.height-innerHeight} px`]];
+    ["Barra inferior",`arriba ${Math.round(tb.top)} · abajo ${Math.round(tb.bottom)}`],["Diferencia pantalla − ventana",`${screen.height-innerHeight} px`],
+    ["Corrección de altura",document.documentElement.classList.contains("tallfix")?`activa · ${getComputedStyle(document.documentElement).getPropertyValue("--appH").trim()}`:"no necesaria"]];
   openSheet(`<div class="muted" style="margin:4px 2px 12px">Toma captura de esta pantalla y mándamela. Si viste la franja negra, ábrelo justo cuando aparezca.</div>
   <div class="list" style="background:var(--card2)">${rows.map(([k,v])=>`<div class="row"><div class="main"><div class="t1" style="font-size:var(--fs-sm)">${k}</div></div><div class="side num" style="font-size:var(--fs-sm)">${v}</div></div>`).join("")}</div>`,
   {title:"Diagnóstico",left:"Cerrar",right:""});

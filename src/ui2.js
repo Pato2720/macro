@@ -254,7 +254,8 @@ function openDiag(){
     ["Área visible",vv?`${Math.round(vv.height)} · desp. ${Math.round(vv.offsetTop)}`:"—"],["documentElement",document.documentElement.clientHeight],
     ["vh · dvh · lvh · svh",`${probe("100vh")} · ${probe("100dvh")} · ${probe("100lvh")} · ${probe("100svh")}`],
     ["Margen seguro arriba / abajo",`${inset("top")} / ${inset("bottom")}`],["Cuerpo de la app",`arriba ${Math.round(bd.top)} · abajo ${Math.round(bd.bottom)}`],
-    ["Barra inferior",`arriba ${Math.round(tb.top)} · abajo ${Math.round(tb.bottom)}`],["Diferencia pantalla − ventana",`${screen.height-innerHeight} px`]];
+    ["Barra inferior",`arriba ${Math.round(tb.top)} · abajo ${Math.round(tb.bottom)}`],["Diferencia pantalla − ventana",`${screen.height-innerHeight} px`],
+    ["Corrección de altura",document.documentElement.classList.contains("tallfix")?`activa · ${getComputedStyle(document.documentElement).getPropertyValue("--appH").trim()}`:"no necesaria"]];
   openSheet(`<div class="muted" style="margin:4px 2px 12px">Toma captura de esta pantalla y mándamela. Si viste la franja negra, ábrelo justo cuando aparezca.</div>
   <div class="list" style="background:var(--card2)">${rows.map(([k,v])=>`<div class="row"><div class="main"><div class="t1" style="font-size:var(--fs-sm)">${k}</div></div><div class="side num" style="font-size:var(--fs-sm)">${v}</div></div>`).join("")}</div>`,
   {title:"Diagnóstico",left:"Cerrar",right:""});
