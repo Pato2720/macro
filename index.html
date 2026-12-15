@@ -74,6 +74,8 @@ h2 span{letter-spacing:0;text-transform:none;font-weight:500}
 .dock{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
 .dock .in{max-width:520px;margin:0 auto;display:flex;gap:10px}
 .btn{height:54px;border-radius:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 18px}
+a.btn{color:var(--ink);font-weight:600}
+a.btn.primary{color:var(--accent-ink)}
 .btn.primary{flex:1;background:var(--accent);color:var(--accent-ink);font-size:17px}
 .btn.ghost{background:var(--card);border:1px solid var(--line)}
 .btn svg{width:22px;height:22px}
@@ -206,7 +208,7 @@ const $=s=>document.querySelector(s);
 const MEALS=[["desayuno","Desayuno","🍳"],["comida","Comida","🍲"],["cena","Cena","🌮"],["colacion","Colación","🍎"]];
 const DEFAULT_GOALS={kcal:2000,p:120,c:220,f:65};
 const API="https://generativelanguage.googleapis.com/v1beta";
-const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:true,weight:0};
+const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:true,weight:0,gh:null};
 
 function startOfDay(d){const x=new Date(d);x.setHours(0,0,0,0);return x}
 function keyOf(d){return "d-"+d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -252,19 +254,20 @@ async function boot(){
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight)}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight);S.gh=s.gh||null}
   await loadDay();
   installHint();
+  syncHealth(true);
   if(!S.apiKey)setTimeout(()=>openSettings(true),400);
 }
-function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight})}
+function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh})}
 async function loadDay(){
   const k=keyOf(S.date);
   const d=await DB.get(k);
-  S.day=d&&Array.isArray(d.entries)?d:{entries:[]};
+  S.day=d?{...d,entries:Array.isArray(d.entries)?d.entries:[]}:{entries:[]};
   S.week[k]=S.day;
   render();
-  for(let i=6;i>=1;i--){const kk=keyOf(addDays(S.date,-i));if(!(kk in S.week)){const dd=await DB.get(kk);S.week[kk]=dd&&dd.entries?dd:{entries:[]}}}
+  for(let i=6;i>=1;i--){const kk=keyOf(addDays(S.date,-i));if(!(kk in S.week)){const dd=await DB.get(kk);S.week[kk]=dd?{...dd,entries:dd.entries||[]}:{entries:[]}}}
   renderWeek();
 }
 async function saveDay(){
@@ -500,6 +503,10 @@ function openSettings(firstRun){
   <input class="field" inputmode="decimal" id="gW" value="${S.weight||""}" placeholder="Ej. 62" style="margin-top:4px">
   <div class="rowbtns"><button class="btn ghost" id="gCancel">Cerrar</button><button class="btn primary" id="gSave">Guardar</button></div>
   <hr>
+  <div style="font-weight:600;margin-bottom:4px">Apple Watch y Salud</div>
+  <div class="muted" style="margin-bottom:8px">${ghReady()?`Conectado · revisado ${ago(S.gh.lastSync)}`:"Sincroniza tus calorías quemadas y entrenamientos automáticamente."}</div>
+  <button class="btn ghost" style="width:100%;height:46px" id="gHealth">${ghReady()?"Ver configuración":"Conectar"}</button>
+  <hr>
   <div style="font-weight:600;margin-bottom:4px">Respaldo</div>
   <div class="muted" style="margin-bottom:8px">Tus registros viven solo en este teléfono. Guarda un respaldo de vez en cuando en Archivos o iCloud.</div>
   <div class="rowbtns" style="margin-top:0"><button class="btn ghost" id="bExport">Exportar</button><button class="btn ghost" id="bImport">Importar</button></div>`);
@@ -525,6 +532,7 @@ function openSettings(firstRun){
     await saveSettings();closeSheet();render();toast("Ajustes guardados");
   };
   $("#bExport").onclick=exportBackup;
+  $("#gHealth").onclick=openHealthSetup;
   $("#bImport").onclick=()=>{$("#importFile").value="";$("#importFile").click()};
 }
 async function exportBackup(){
@@ -570,14 +578,16 @@ function fmtMin(m){m=r0(m);return m>=60?Math.floor(m/60)+" h "+(m%60?m%60+" min"
 function renderActivity(){
   const d=S.day,b=d.burn,active=b?num(b.active):0;
   const ws=(d.workouts||[]).slice().sort((a,b)=>(a.ts||0)-(b.ts||0));
-  const when=b&&b.at?new Date(b.at).toLocaleTimeString("es-MX",{hour:"numeric",minute:"2-digit"}):"";
   $("#activity").innerHTML=`<h2>Actividad<span>${r0(burnedOf(d)).toLocaleString("es-MX")} kcal quemadas</span></h2>
   <div class="actcard"><div class="actrow"><div class="flame">🔥</div><div style="flex:1"><div class="big2">${r0(active).toLocaleString("es-MX")}</div>
-  <div class="sub">kcal activas${b?(b.source==="salud"?` · Apple Salud, ${when}`:" · capturadas a mano"):" · sin sincronizar"}</div></div></div>
-  <div class="actbtns"><button class="main" id="aSync">Sincronizar con Salud</button><button id="aManual">Capturar</button></div></div>
+  <div class="sub">kcal activas${b?(b.source==="salud"?` · Apple Salud`:" · capturadas a mano"):""}</div>
+  <div class="sub">${ghReady()?(S.gh.error?`<span class="danger">${esc(S.gh.error)}</span>`:`⌚ Sincronización automática · revisado ${ago(S.gh.lastSync)||"…"}`):"Apple Watch sin conectar"}</div></div></div>
+  <div class="actbtns">${ghReady()?`<button class="main" id="aSync">Sincronizar ahora</button>`:`<button class="main" id="aSetup">Conectar Apple Watch</button>`}<button id="aManual">Capturar</button></div></div>
   ${ws.map(w=>{const t=wtypeOf(w.type);return `<button class="entry" data-w="${esc(w.id)}"><div class="thumb">${t[2]}</div><div class="meta"><div class="name">${esc(w.name||t[1])}${w.source==="salud"?'<span class="badge">⌚ Watch</span>':""}</div><div class="mac">${fmtMin(w.min)}${w.source==="salud"?" · ya incluido en activas":""}</div></div><div class="kc">${r0(w.kcal)} kcal</div></button>`}).join("")}
   <button class="linkbtn" id="aAdd" style="margin:2px 4px">+ Agregar entrenamiento</button>`;
-  $("#aSync").onclick=openHealthSync;
+  const sy=$("#aSync");if(sy)sy.onclick=runShortcut;
+  const su=$("#aSetup");if(su)su.onclick=openHealthSetup;
+  if(S.gh&&S.gh.error){const sub=document.querySelector("#activity .danger");if(sub){sub.style.cursor="pointer";sub.onclick=openHealthSetup}}
   $("#aManual").onclick=openActiveManual;
   $("#aAdd").onclick=()=>openWorkout(null);
   document.querySelectorAll("[data-w]").forEach(el=>el.onclick=()=>{const w=(S.day.workouts||[]).find(x=>x.id===el.dataset.w);if(w)openWorkout(JSON.parse(JSON.stringify(w)))});
@@ -622,8 +632,9 @@ function openWorkout(w){
   const del=$("#wD");if(del)del.onclick=()=>{if(del.dataset.sure){S.day.workouts=(S.day.workouts||[]).filter(x=>x.id!==w.id);closeSheet();saveDay();toast("Entrenamiento eliminado")}else{del.dataset.sure="1";del.textContent="Toca otra vez para confirmar"}};
 }
 
-/* ---------- Apple Salud via Shortcuts + clipboard ---------- */
+/* ---------- Apple Salud: Shortcut -> private GitHub repo -> app ---------- */
 const SHORTCUT="Macros Salud";
+const GH_API="https://api.github.com";
 function parseNum(v){
   let s=String(v||"").replace(/[^\d.,-]/g,"");
   if(s.includes(",")&&s.includes("."))s=s.replace(/,/g,"");
@@ -641,58 +652,167 @@ function parseDuration(v){
   if(hit)return total;
   const n=parseNum(s);return n>600?n/60:n;
 }
-function parseSalud(txt){
+function dayKeyFrom(txt){
+  const s=String(txt||"");
+  let m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m)return "d-"+m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0");
+  m=s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); // dd/mm/yyyy (México)
+  if(m)return "d-"+m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");
+  return null;
+}
+function looksDate(s){return !!dayKeyFrom(s)}
+/* Text format sent by the shortcut:
+   MACROS-SALUD
+   activa=2026-12-14|512.3 kcal        (one or many lines per day; summed)
+   entreno=2026-12-14|Carrera|0:42:10|380 kcal
+   Older format without date (activa=512) is read as today. */
+function parseSalud(txt,fallbackKey){
   if(!/MACROS-SALUD/i.test(txt||""))return null;
-  const out={active:null,workouts:[]};
+  const today=fallbackKey||keyOf(new Date());
+  const days={};const D=k=>days[k]=days[k]||{active:0,hasActive:false,workouts:[]};
   String(txt).split(/\r?\n/).forEach(line=>{
     const l=line.trim();
-    const a=l.match(/^activ[ao]s?\s*[=:]\s*(.+)$/i);if(a){out.active=(out.active||0)+parseNum(a[1]);return}
+    const a=l.match(/^activ[ao]s?\s*[=:]\s*(.+)$/i);
+    if(a){const p=a[1].split("|").map(x=>x.trim());let k=today,v=p[0];
+      if(p.length>1&&looksDate(p[0])){k=dayKeyFrom(p[0]);v=p[1]}
+      const d=D(k);d.active+=parseNum(v);d.hasActive=true;return}
     const w=l.match(/^entreno\s*[=:]\s*(.+)$/i);
-    if(w){const [name,dur,kcal]=w[1].split("|").map(x=>x.trim());const min=parseDuration(dur),k=parseNum(kcal);
-      if(name||min||k)out.workouts.push({name:name||"Entrenamiento",min:Math.round(min),kcal:Math.round(k)})}
+    if(w){let p=w[1].split("|").map(x=>x.trim());let k=today;
+      if(p.length>=4&&looksDate(p[0])){k=dayKeyFrom(p[0]);p=p.slice(1)}
+      const [name,dur,kcal]=p;const min=parseDuration(dur),kc=parseNum(kcal);
+      if(name||min||kc)D(k).workouts.push({name:name||"Entrenamiento",min:Math.round(min),kcal:Math.round(kc)})}
   });
-  return out;
+  return days;
 }
-function applySalud(data){
-  const target=startOfDay(new Date());
-  const go=async()=>{
-    if(keyOf(S.date)!==keyOf(target)){S.date=target;await loadDay()}
-    if(data.active!==null)S.day.burn={active:Math.round(data.active),source:"salud",at:Date.now()};
-    const keep=(S.day.workouts||[]).filter(w=>w.source!=="salud");
-    S.day.workouts=keep.concat(data.workouts.map((w,i)=>({id:"s"+i+"-"+uid(),ts:Date.now()+i,type:guessType(w.name),name:w.name,min:w.min,kcal:w.kcal,source:"salud"})));
-    closeSheet();await saveDay();
-    toast(`Salud sincronizado: ${r0(data.active||0)} kcal activas, ${data.workouts.length} entrenamiento${data.workouts.length===1?"":"s"}`);
-  };
-  go();
+async function mergeSalud(days){
+  let changed=0;
+  for(const [k,d] of Object.entries(days)){
+    const isCur=k===keyOf(S.date);
+    const day=isCur?S.day:(await DB.get(k))||{entries:[]};if(!Array.isArray(day.entries))day.entries=[];
+    let mod=false;
+    // A locked iPhone can make Health report 0: never let a zero overwrite real data.
+    if(d.hasActive&&(d.active>0||!(day.burn&&num(day.burn.active)>0))){
+      day.burn={active:Math.round(d.active),source:"salud",at:Date.now()};mod=true}
+    const old=(day.workouts||[]).filter(w=>w.source==="salud");
+    if(d.workouts.length||!old.length){
+      const keep=(day.workouts||[]).filter(w=>w.source!=="salud");
+      day.workouts=keep.concat(d.workouts.map((w,i)=>({id:"s"+i+"-"+uid(),ts:i,type:guessType(w.name),name:w.name,min:w.min,kcal:w.kcal,source:"salud"})));mod=true}
+    if(mod){day.date=k.slice(2);await DB.set(k,day);S.week[k]=day;if(isCur)S.day=day;changed++}
+  }
+  return changed;
 }
-function openHealthSync(){
-  openSheet(`<h3>Sincronizar con Salud</h3>
-  <div class="muted" style="margin-bottom:12px">El atajo lee tus calorías activas y los entrenamientos de hoy de tu Apple Watch y los copia. Luego regresas aquí y los pegas.</div>
-  <a class="btn primary" style="text-decoration:none;margin-bottom:10px" href="shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}">1 · Ejecutar atajo</a>
-  <button class="btn ghost" style="width:100%" id="hPaste">2 · Pegar datos de Salud</button>
-  <div class="muted" style="margin:12px 2px 6px">Si el botón de pegar no funciona, mantén presionado el cuadro y elige Pegar:</div>
-  <textarea class="field" id="hText" placeholder="MACROS-SALUD…" style="height:80px"></textarea>
-  <button class="linkbtn" id="hUse">Usar lo pegado</button>
-  <details class="guide"><summary>Cómo crear el atajo (solo una vez)</summary>
-  <ol>
-    <li>Abre la app <b>Atajos</b>, toca <b>+</b> y nómbralo exactamente <code>${SHORTCUT}</code>.</li>
-    <li>Agrega <b>Buscar muestras de salud</b>: Tipo <b>Energía activa</b>, Fecha de inicio <b>es hoy</b>, Agrupar por <b>Día</b>.</li>
-    <li>Agrega <b>Calcular estadísticas</b> → <b>Suma</b> de las muestras de salud.</li>
-    <li>Agrega <b>Buscar muestras de salud</b> otra vez: Tipo <b>Entrenamientos</b>, Fecha de inicio <b>es hoy</b>.</li>
-    <li>Agrega <b>Repetir con cada elemento</b> (de esos entrenamientos) y adentro un <b>Texto</b> con:<br><code>entreno=</code>[Elemento: Tipo de entrenamiento]<code>|</code>[Elemento: Duración]<code>|</code>[Elemento: Energía activa]<br>Para elegir cada dato toca la variable <i>Elemento de repetición</i> y cambia la propiedad.</li>
-    <li>Después del repetir agrega <b>Combinar texto</b> con <b>Nueva línea</b>.</li>
-    <li>Agrega un <b>Texto</b> final con tres líneas:<br><code>MACROS-SALUD</code><br><code>activa=</code>[Estadísticas]<br>[Texto combinado]</li>
-    <li>Agrega <b>Copiar al portapapeles</b> y, si quieres, <b>Mostrar notificación</b> “Listo, vuelve a Macros”.</li>
-    <li>La primera vez que lo corras, permite el acceso a Salud.</li>
-  </ol>
-  <div class="muted">Tip: en Atajos → Automatización puedes hacer que corra solo, por ejemplo cuando cierras un entrenamiento en el Watch. Igual tienes que pegar aquí.</div>
-  </details>`);
-  const use=txt=>{const d=parseSalud(txt);if(!d){toast("Eso no parece venir del atajo Macros Salud");return}applySalud(d)};
-  $("#hPaste").onclick=async()=>{
-    try{const t=await navigator.clipboard.readText();use(t)}
-    catch(e){toast("No pude leer el portapapeles. Pega en el cuadro.");$("#hText").focus()}
+
+/* --- GitHub relay --- */
+function ghReady(){return !!(S.gh&&S.gh.token&&S.gh.owner&&S.gh.repo)}
+async function gh(path,opts={},tok){
+  const r=await fetch(GH_API+path,{...opts,headers:{Authorization:"Bearer "+(tok||S.gh.token),Accept:opts.accept||"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opts.body?{"Content-Type":"application/json"}:{})}});
+  if(!r.ok){const e=new Error("gh "+r.status);e.status=r.status;throw e}
+  return r;
+}
+function b64(str){return btoa(unescape(encodeURIComponent(str)))}
+let syncing=false,lastSyncTry=0;
+async function syncHealth(force){
+  if(!ghReady()||syncing||!navigator.onLine)return;
+  if(!force&&Date.now()-lastSyncTry<20000)return;
+  syncing=true;lastSyncTry=Date.now();
+  const {owner,repo}=S.gh;
+  try{
+    let list=[];
+    try{list=await (await gh(`/repos/${owner}/${repo}/contents/salud`)).json()}
+    catch(e){if(e.status!==404)throw e}
+    const files=(Array.isArray(list)?list:[]).filter(f=>f.type==="file").sort((a,b)=>a.name.localeCompare(b.name)).slice(-60);
+    let changed=0;
+    for(const f of files){
+      try{
+        const txt=await (await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{accept:"application/vnd.github.raw+json"})).text();
+        const days=parseSalud(txt);
+        if(days)changed+=await mergeSalud(days);
+      }catch(e){if(e.status===401||e.status===403)throw e}
+    }
+    S.gh.lastSync=Date.now();if(files.length)S.gh.lastData=Date.now();
+    await saveSettings();
+    if(changed){render();}else renderActivity();
+    if(files.length&&changed)toast("Apple Salud actualizado");
+    // tidy up: processed files are deleted one by one (GitHub rejects parallel commits)
+    for(const f of files){try{await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{method:"DELETE",body:JSON.stringify({message:"procesado",sha:f.sha})})}catch(e){}}
+    S.gh.error="";
+  }catch(e){
+    S.gh.error=e.status===401?"La clave de GitHub caducó o no es válida.":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos.":"No pude conectar con GitHub.";
+    renderActivity();
+  }finally{syncing=false}
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)return;
+  syncHealth(true);
+  // coming back right after running the shortcut: the upload may land a few seconds later
+  if(Date.now()-(S.ranShortcutAt||0)<180000)setTimeout(()=>syncHealth(true),7000);
+});
+window.addEventListener("online",()=>syncHealth(true));
+function ago(t){if(!t)return "";const m=Math.round((Date.now()-t)/60000);return m<1?"hace un momento":m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} d`}
+function runShortcut(){S.ranShortcutAt=Date.now();location.href="shortcuts://run-shortcut?name="+encodeURIComponent(SHORTCUT)}
+
+/* --- setup assistant --- */
+function copyBtn(label,value){return `<button class="chip" data-copy="${esc(value)}">📋 ${esc(label)}</button>`}
+function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);const t=b.textContent;b.textContent="✓ Copiado";setTimeout(()=>b.textContent=t,1400)}catch(e){toast("No pude copiar")}})}
+function openHealthSetup(){
+  const g=S.gh||{};const owner=g.owner||"",repo=g.repo||"macro-datos",tok=g.token||"";
+  const ready=ghReady();
+  const repoUrl="https://github.com/new?name=macro-datos&visibility=private&description="+encodeURIComponent("Datos de Apple Salud para la app Macros");
+  const tokUrl="https://github.com/settings/personal-access-tokens/new?name="+encodeURIComponent("Macros Salud")+"&description="+encodeURIComponent("Sube y lee datos de Apple Salud en macro-datos")+"&expires_in=366&contents=write";
+  const putUrl=`https://api.github.com/repos/${owner||"TU_USUARIO"}/${repo}/contents/salud/`;
+  openSheet(`<h3>Conectar Apple Salud</h3>
+  <div class="muted" style="margin-bottom:12px">Se configura una sola vez. Después tu Apple Watch se sincroniza solo, sin tocar nada.</div>
+  <div class="item"><b>1 · Crea el lugar donde se guardan tus datos</b>
+    <div class="muted" style="margin:6px 0 10px">Se abre GitHub con todo lleno. Solo toca <b>Create repository</b>.</div>
+    <a class="btn ghost" style="text-decoration:none;height:44px" href="${repoUrl}" target="_blank" rel="noopener">Crear repositorio privado</a></div>
+  <div class="item"><b>2 · Crea la clave</b>
+    <div class="muted" style="margin:6px 0 10px">También se abre lleno. En <b>Repository access</b> elige <b>Only select repositories</b> → <b>macro-datos</b>, toca <b>Generate token</b> y cópiala.</div>
+    <a class="btn ghost" style="text-decoration:none;height:44px;margin-bottom:10px" href="${tokUrl}" target="_blank" rel="noopener">Crear clave</a>
+    <input class="field keybox" id="ghTok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" value="${esc(tok)}">
+    <button class="btn primary" style="width:100%;height:46px" id="ghTest">${ready?"Volver a probar":"Conectar"}</button>
+    <div class="muted" id="ghSt" style="margin-top:8px">${ready?`<span class="ok">Conectado ✓</span> ${esc(owner)}/${esc(repo)}`:""}</div></div>
+  <div class="item" id="stepSc" style="${ready?"":"opacity:.45;pointer-events:none"}"><b>3 · Crea el atajo “${SHORTCUT}”</b>
+    <div class="muted" style="margin:6px 0 8px">En la app <b>Atajos</b> toca <b>+</b>, nómbralo <b>${SHORTCUT}</b> y agrega estas acciones en orden. Los botones copian el texto exacto.</div>
+    <ol class="steps" style="font-size:14px">
+      <li><b>Buscar muestras de salud</b> · Tipo: Energía activa · Fecha de inicio: <i>en los últimos 3 días</i>.</li>
+      <li><b>Repetir con cada elemento</b> y adentro un <b>Texto</b>: escribe <code>activa=</code>, inserta <i>Elemento de repetición</i> → propiedad <i>Fecha de inicio</i> con formato personalizado <code>yyyy-MM-dd</code>, escribe <code>|</code> e inserta <i>Elemento de repetición</i> → <i>Valor</i>.<div class="chips" style="margin:6px 0 0">${copyBtn("activa=","activa=")}${copyBtn("yyyy-MM-dd","yyyy-MM-dd")}</div></li>
+      <li><b>Buscar muestras de salud</b> · Tipo: Entrenamientos · Fecha de inicio: <i>en los últimos 3 días</i>.</li>
+      <li><b>Repetir con cada elemento</b> con un <b>Texto</b>: <code>entreno=</code>[Fecha de inicio, yyyy-MM-dd]<code>|</code>[Tipo de entrenamiento]<code>|</code>[Duración]<code>|</code>[Energía activa].<div class="chips" style="margin:6px 0 0">${copyBtn("entreno=","entreno=")}</div></li>
+      <li>Un <b>Texto</b> con tres líneas: <code>MACROS-SALUD</code>, luego <i>Resultados de repetición</i> del paso 2 y luego <i>Resultados de repetición</i> del paso 4.<div class="chips" style="margin:6px 0 0">${copyBtn("MACROS-SALUD","MACROS-SALUD")}</div></li>
+      <li><b>Codificar en Base64</b> (Saltos de línea: <i>Ninguno</i>).</li>
+      <li><b>Obtener contenido de URL</b>. URL: pega la dirección e inserta al final <i>Fecha actual</i> con formato personalizado <code>yyyyMMdd-HHmmss</code> y escribe <code>.txt</code>. Método: <b>PUT</b>. Encabezado <code>Authorization</code> con el valor copiado. Cuerpo: <b>JSON</b> con <code>message</code> = <code>salud</code> y <code>content</code> = <i>Texto codificado en Base64</i>.
+        <div class="chips" style="margin:6px 0 0">${copyBtn("URL",putUrl)}${copyBtn("yyyyMMdd-HHmmss","yyyyMMdd-HHmmss")}${copyBtn("Authorization","Authorization")}${copyBtn("Valor del encabezado","Bearer "+tok)}${copyBtn("message","message")}${copyBtn("content","content")}</div></li>
+    </ol>
+    <button class="btn ghost" style="width:100%;height:46px" id="scTest">Probar el atajo</button>
+    <div class="muted" id="scSt" style="margin-top:8px">${g.lastData?`<span class="ok">Datos recibidos ✓</span> ${ago(g.lastData)}`:"Al tocarlo se abre Atajos. Regresa aquí y en unos segundos aparece tu actividad."}</div></div>
+  <div class="item" style="${ready?"":"opacity:.45;pointer-events:none"}"><b>4 · Que corra solo</b>
+    <div class="muted" style="margin:6px 0 4px">En Atajos → <b>Automatización</b> → <b>+</b>, crea estas dos. En cada una elige <b>Ejecutar inmediatamente</b>, apaga <b>Notificar al ejecutarse</b> y como acción <b>Ejecutar atajo → ${SHORTCUT}</b>.</div>
+    <ol class="steps" style="font-size:14px">
+      <li><b>App</b> → <i>Se abre</i> → elige 2 o 3 apps que uses mucho (WhatsApp, Fitness, Instagram…). Así sincroniza con el teléfono desbloqueado.</li>
+      <li><b>Entrenamiento de Apple Watch</b> → <i>Termina</i> → <i>Cualquier entrenamiento</i>.</li>
+    </ol></div>
+  <div class="rowbtns"><button class="btn ghost" id="hsClose">Cerrar</button>${ready?`<button class="btn ghost danger" id="hsOff">Desconectar</button>`:""}</div>`);
+  bindCopy($("#sheetBody"));
+  $("#hsClose").onclick=closeSheet;
+  const off=$("#hsOff");if(off)off.onclick=async()=>{if(off.dataset.sure){S.gh=null;await saveSettings();closeSheet();render();toast("Apple Salud desconectado")}else{off.dataset.sure="1";off.textContent="¿Seguro?"}};
+  $("#scTest").onclick=()=>{runShortcut()};
+  $("#ghTest").onclick=async()=>{
+    const t=$("#ghTok").value.trim(),st=$("#ghSt");
+    if(!t){st.textContent="Pega la clave primero.";return}
+    st.innerHTML='<span class="spin" style="display:inline-block;vertical-align:middle"></span> Probando…';
+    try{
+      const me=await (await gh("/user",{},t)).json();
+      const ow=me.login;const rp="macro-datos";
+      await gh(`/repos/${ow}/${rp}`,{},t);
+      // write + delete a test file to confirm the key can upload
+      const put=await (await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"PUT",body:JSON.stringify({message:"prueba",content:b64("ok")})},t)).json();
+      try{await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"DELETE",body:JSON.stringify({message:"prueba",sha:put.content.sha})},t)}catch(e){}
+      S.gh={...(S.gh||{}),token:t,owner:ow,repo:rp,error:""};await saveSettings();
+      openHealthSetup();toast("Conectado a GitHub");
+    }catch(e){
+      st.textContent=e.status===401?"Esa clave no es válida.":e.status===404?"No encuentro el repositorio macro-datos, o la clave no tiene acceso a él (revisa el paso 2).":e.status===403?"La clave no tiene permiso de escritura (Contents: Read and write).":"No pude conectar con GitHub.";
+    }
   };
-  $("#hUse").onclick=()=>use($("#hText").value);
 }
 
 /* ---------- entry points ---------- */
