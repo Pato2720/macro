@@ -195,7 +195,8 @@ function viewAjustes(){
     <button class="row" id="bExport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("up")}</div><div class="main"><div class="t1">Exportar respaldo</div><div class="t2">Guárdalo en Archivos o iCloud</div></div>${ic("chevR","chev")}</button>
     <button class="row" id="bImport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("down")}</div><div class="main"><div class="t1">Importar respaldo</div><div class="t2">Recupera tus registros</div></div>${ic("chevR","chev")}</button>
   </div>
-  <div class="foot">Tus comidas y metas viven solo en este iPhone. Haz un respaldo de vez en cuando.</div>`;
+  <div class="foot">Tus comidas y metas viven solo en este iPhone. Haz un respaldo de vez en cuando.</div>
+  <div class="list" style="margin-top:22px"><button class="row" id="sDiag"><div class="main"><div class="t1">Diagnóstico de pantalla</div><div class="t2">Si ves una franja negra abajo, toma captura de esto</div></div>${ic("chevR","chev")}</button></div>`;
 }
 function bindView(){
   const on=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn};
@@ -228,7 +229,7 @@ function bindView(){
     ["gK","gP","gC","gF","gM","gW"].forEach(id=>{const el=document.getElementById(id);el.oninput=()=>{sum();save()};el.onfocus=()=>el.select()});sum();
     $("#gBurn").onchange=async e=>{S.addBurn=e.target.checked;await saveSettings()};
     on("sKey",()=>openKeySheet(false));on("sWatch",openHealthSetup);
-    on("bExport",exportBackup);on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
+    on("bExport",exportBackup);on("sDiag",openDiag);on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
   }
 }
 
@@ -241,6 +242,22 @@ function openNoNewData(prev){
   <button class="btn gray" style="margin-top:14px" id="nnClose">Cerrar</button>`);
   $("#nnAsk").onclick=()=>{closeSheet();runShortcut()};
   $("#nnClose").onclick=closeSheet;
+}
+
+function openDiag(){
+  const probe=v=>{const d=document.createElement("div");d.style.cssText=`position:fixed;top:0;left:0;width:1px;visibility:hidden;height:${v}`;document.body.appendChild(d);const h=Math.round(d.getBoundingClientRect().height);d.remove();return h};
+  const inset=side=>{const d=document.createElement("div");d.style.cssText=`position:fixed;visibility:hidden;padding-${side}:env(safe-area-inset-${side})`;document.body.appendChild(d);const v=parseFloat(getComputedStyle(d)["padding"+side[0].toUpperCase()+side.slice(1)])||0;d.remove();return Math.round(v)};
+  const vv=window.visualViewport,tb=$("#tabbar").getBoundingClientRect(),bd=document.body.getBoundingClientRect();
+  const sa=window.navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+  const ios=(navigator.userAgent.match(/OS (\d+[_\d]*) like Mac/)||[])[1]||"?";
+  const rows=[["iOS",ios.replace(/_/g,".")],["Modo app",sa?"sí":"no"],["Pantalla",`${screen.width} × ${screen.height}`],["Ventana (inner)",`${innerWidth} × ${innerHeight}`],
+    ["Área visible",vv?`${Math.round(vv.height)} · desp. ${Math.round(vv.offsetTop)}`:"—"],["documentElement",document.documentElement.clientHeight],
+    ["vh · dvh · lvh · svh",`${probe("100vh")} · ${probe("100dvh")} · ${probe("100lvh")} · ${probe("100svh")}`],
+    ["Margen seguro arriba / abajo",`${inset("top")} / ${inset("bottom")}`],["Cuerpo de la app",`arriba ${Math.round(bd.top)} · abajo ${Math.round(bd.bottom)}`],
+    ["Barra inferior",`arriba ${Math.round(tb.top)} · abajo ${Math.round(tb.bottom)}`],["Diferencia pantalla − ventana",`${screen.height-innerHeight} px`]];
+  openSheet(`<div class="muted" style="margin:4px 2px 12px">Toma captura de esta pantalla y mándamela. Si viste la franja negra, ábrelo justo cuando aparezca.</div>
+  <div class="list" style="background:var(--card2)">${rows.map(([k,v])=>`<div class="row"><div class="main"><div class="t1" style="font-size:var(--fs-sm)">${k}</div></div><div class="side num" style="font-size:var(--fs-sm)">${v}</div></div>`).join("")}</div>`,
+  {title:"Diagnóstico",left:"Cerrar",right:""});
 }
 
 /* ---------- sheets ---------- */
