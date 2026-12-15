@@ -125,6 +125,24 @@ function bindSeg(id,cb){
     bs.forEach(x=>x.classList.toggle("on",x===b));el.querySelector(".ind").style.transform=`translateX(${ix*100}%)`;cb(b.dataset.v)};
 }
 
+/* ---------- fit the screen and the keyboard ----------
+   The app is a fixed frame (content scrolls inside, tab bar sits below it). When the keyboard opens,
+   sheets sit on top of it, and when it closes iOS's leftover page shift is undone so nothing floats up. */
+(function fitViewport(){
+  const vv=window.visualViewport,root=document.documentElement;
+  const fit=()=>{
+    const h=vv?vv.height:window.innerHeight;
+    const kb=vv?Math.max(0,window.innerHeight-vv.height-vv.offsetTop):0;
+    root.style.setProperty("--vvh",h+"px");root.style.setProperty("--kb",kb+"px");
+    root.classList.toggle("kb-open",kb>80);
+    if(kb<1&&(window.scrollY||document.documentElement.scrollTop))window.scrollTo(0,0);
+  };
+  if(vv){vv.addEventListener("resize",fit);vv.addEventListener("scroll",fit)}
+  window.addEventListener("resize",fit);window.addEventListener("orientationchange",()=>setTimeout(fit,300));
+  document.addEventListener("focusout",()=>setTimeout(()=>{const a=document.activeElement;if(!a||a===document.body){window.scrollTo(0,0);fit()}},80));
+  fit();
+})();
+
 /* ---------- no zoom: pinch or focusing a field (double tap is handled by touch-action) ---------- */
 ["gesturestart","gesturechange","gestureend"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 document.addEventListener("touchmove",e=>{if(e.scale!==undefined&&e.scale!==1)e.preventDefault()},{passive:false});
