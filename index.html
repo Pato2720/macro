@@ -584,8 +584,10 @@ function renderActivity(){
   <div class="sub">${ghReady()?(S.gh.error?`<span class="danger">${esc(S.gh.error)}</span>`:`⌚ Sincronización automática · revisado ${ago(S.gh.lastSync)||"…"}`):"Apple Watch sin conectar"}</div></div></div>
   <div class="actbtns">${ghReady()?`<button class="main" id="aSync">Sincronizar ahora</button>`:`<button class="main" id="aSetup">Conectar Apple Watch</button>`}<button id="aManual">Capturar</button></div></div>
   ${ws.map(w=>{const t=wtypeOf(w.type);return `<button class="entry" data-w="${esc(w.id)}"><div class="thumb">${t[2]}</div><div class="meta"><div class="name">${esc(w.name||t[1])}${w.source==="salud"?'<span class="badge">⌚ Watch</span>':""}</div><div class="mac">${fmtMin(w.min)}${w.source==="salud"?" · ya incluido en activas":""}</div></div><div class="kc">${r0(w.kcal)} kcal</div></button>`}).join("")}
-  <button class="linkbtn" id="aAdd" style="margin:2px 4px">+ Agregar entrenamiento</button>`;
-  const sy=$("#aSync");if(sy)sy.onclick=runShortcut;
+  <button class="linkbtn" id="aAdd" style="margin:2px 4px">+ Agregar entrenamiento</button>
+  ${ghReady()?`<div style="margin:0 4px"><button class="linkbtn" id="aForce" style="color:var(--muted);font-weight:500">¿Faltan datos? Pedírselos al iPhone (abre Atajos)</button></div>`:""}`;
+  const sy=$("#aSync");if(sy)sy.onclick=async()=>{sy.disabled=true;sy.textContent="Revisando…";await syncHealth(true);if(!S.gh.error)toast(S.gh.lastData&&Date.now()-S.gh.lastData<6e4?"Apple Salud actualizado":"Al día con lo último que mandó tu iPhone");renderActivity()};
+  const sx=$("#aForce");if(sx)sx.onclick=runShortcut;
   const su=$("#aSetup");if(su)su.onclick=openHealthSetup;
   if(S.gh&&S.gh.error){const sub=document.querySelector("#activity .danger");if(sub){sub.style.cursor="pointer";sub.onclick=openHealthSetup}}
   $("#aManual").onclick=openActiveManual;
