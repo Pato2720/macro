@@ -296,3 +296,6 @@ button.row,.action-list button{transition:background .15s}
   .legend .v{font-size:26px}
   .bignum{font-size:50px}
 }
+
+.item.locked{opacity:.5}
+.item.locked .chip,.item.locked .btn{filter:grayscale(1)}

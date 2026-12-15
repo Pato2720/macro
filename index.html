@@ -313,6 +313,9 @@ button.row,.action-list button{transition:background .15s}
   .bignum{font-size:50px}
 }
 
+.item.locked{opacity:.5}
+.item.locked .chip,.item.locked .btn{filter:grayscale(1)}
+
 </style>
 </head>
 <body>
@@ -1253,7 +1256,19 @@ function aiPrompt(putUrl,tok){return `Crea un atajo llamado "${SHORTCUT}" que ha
 8. Ejecutar este atajo automáticamente, sin preguntar y sin notificar, cuando abra WhatsApp y cuando termine cualquier entrenamiento del Apple Watch.`}
 
 function copyBtn(label,value){return `<button class="chip" data-copy="${esc(value)}">${ic("copy")}${esc(label)}</button>`}
-function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);const t=b.innerHTML;b.textContent="Copiado";setTimeout(()=>b.innerHTML=t,1400)}catch(e){toast("No pude copiar")}})}
+function copyText(t){
+  // Clipboard API first; if iOS refuses, fall back to a hidden text box + copy command (works from a tap).
+  const fallback=()=>{const ta=document.createElement("textarea");ta.value=t;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;top:0;left:0;opacity:0;font-size:16px";
+    document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,t.length);let ok=false;try{ok=document.execCommand("copy")}catch(e){}ta.remove();return ok};
+  if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(t).then(()=>true,()=>fallback());
+  return Promise.resolve(fallback());
+}
+function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async e=>{
+  e.stopPropagation();
+  if(b.closest(".locked")){toast("Primero conecta tu clave en el paso 2");return}
+  const t=b.innerHTML,ok=await copyText(b.dataset.copy);
+  b.innerHTML=ok?ic("copy")+"Copiado":"No se pudo copiar";if(!ok)toast("Tu iPhone no permitió copiar. Mantén presionado y copia a mano.");
+  setTimeout(()=>{b.innerHTML=t},1400)})}
 function openHealthSetup(){
   const g=S.gh||{};const owner=g.owner||"",repo=g.repo||"macro-datos",tok=g.token||"";
   const ready=ghReady();
@@ -1271,7 +1286,7 @@ function openHealthSetup(){
     <input class="field keybox" id="ghTok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" value="${esc(tok)}">
     <button class="btn primary" style="width:100%;height:46px" id="ghTest">${ready?"Volver a probar":"Conectar"}</button>
     <div class="muted" id="ghSt" style="margin-top:8px">${ready?`<span class="ok">Conectado</span> · ${esc(owner)}/${esc(repo)}`:""}</div></div>
-  <div class="item" id="stepSc" style="${ready?"":"opacity:.45;pointer-events:none"}"><b>3 · Crea el atajo “${SHORTCUT}”</b>
+  <div class="item ${ready?"":"locked"}" id="stepSc"><b>3 · Crea el atajo “${SHORTCUT}”</b>
     <div class="note" style="margin:8px 0 10px"><b>Con iOS 27 (más fácil):</b> en Atajos toca <b>+</b>, pega esta instrucción donde dice “¿Qué quieres que haga tu atajo?” y revisa que las acciones coincidan con los pasos de abajo.
       <div class="chips" style="margin:8px 0 0">${copyBtn("Copiar instrucción para Atajos",aiPrompt(putUrl,tok))}</div></div>
     <div class="muted" style="margin:6px 0 8px">O a mano: en la app <b>Atajos</b> toca <b>+</b>, nómbralo <b>${SHORTCUT}</b> y agrega estas acciones en orden. Los botones copian el texto exacto.</div>
@@ -1286,8 +1301,8 @@ function openHealthSetup(){
         <div class="chips" style="margin:6px 0 0">${copyBtn("URL",putUrl)}${copyBtn("yyyyMMdd-HHmmss","yyyyMMdd-HHmmss")}${copyBtn("Authorization","Authorization")}${copyBtn("Valor del encabezado","Bearer "+tok)}${copyBtn("message","message")}${copyBtn("content","content")}</div></li>
     </ol>
     <button class="btn ghost" style="width:100%;height:46px" id="scTest">Probar el atajo</button>
-    <div class="muted" id="scSt" style="margin-top:8px">${g.lastData?`<span class="ok">Datos recibidos</span> · ${ago(g.lastData)}`:"Al tocarlo se abre Atajos. Regresa aquí y en unos segundos aparece tu actividad."}</div></div>
-  <div class="item" style="${ready?"":"opacity:.45;pointer-events:none"}"><b>4 · Que corra solo</b>
+    <div class="muted" id="scSt" style="margin-top:8px">${g.lastData?`<span class="ok">Datos recibidos</span> · ${ago(g.lastData)}`:"Al tocarlo se abre Atajos. Regresa aquí y en unos segundos aparece tu actividad. Si Atajos dice que no encuentra el atajo, revisa que se llame exactamente Macros Salud."}</div></div>
+  <div class="item ${ready?"":"locked"}" id="stepAuto"><b>4 · Que corra solo</b>
     <div class="muted" style="margin:6px 0 4px">En Atajos → <b>Automatización</b> → <b>+</b>, crea estas dos. En cada una elige <b>Ejecutar inmediatamente</b>, apaga <b>Notificar al ejecutarse</b> y como acción <b>Ejecutar atajo → ${SHORTCUT}</b>.</div>
     <ol class="steps" style="font-size:14px">
       <li><b>App</b> → <i>Se abre</i> → elige 2 o 3 apps que uses mucho (WhatsApp, Fitness, Instagram…). Así sincroniza con el teléfono desbloqueado.</li>
@@ -1297,7 +1312,12 @@ function openHealthSetup(){
   bindCopy($("#sheetBody"));
   $("#hsClose").onclick=()=>{closeSheet();render()};
   const off=$("#hsOff");if(off)off.onclick=async()=>{if(off.dataset.sure){S.gh=null;await saveSettings();closeSheet();render();toast("Apple Salud desconectado")}else{off.dataset.sure="1";off.textContent="¿Seguro?"}};
-  $("#scTest").onclick=()=>{runShortcut()};
+  $("#scTest").onclick=()=>{
+    if(!ghReady()){toast("Primero conecta tu clave en el paso 2");return}
+    toast("Abriendo Atajos… regresa a Macros cuando termine");
+    setTimeout(runShortcut,250);
+  };
+  ["stepSc","stepAuto"].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener("click",e=>{if(el.classList.contains("locked")&&!e.target.closest("[data-copy]")){toast("Primero conecta tu clave en el paso 2")}})});
   $("#ghTest").onclick=async()=>{
     const t=$("#ghTok").value.trim(),st=$("#ghSt");
     if(!t){st.textContent="Pega la clave primero.";return}
