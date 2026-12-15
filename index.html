@@ -577,7 +577,11 @@ function bindView(){
   on("ringCard",()=>go("tendencias"));
   document.querySelectorAll("[data-entry]").forEach(el=>el.onclick=()=>{const e=S.day.entries.find(x=>x.id===el.dataset.entry);if(e)openReview({entry:JSON.parse(JSON.stringify(e))})});
   // actividad
-  on("aSync",async()=>{const b=document.getElementById("aSync");b.disabled=true;b.innerHTML=`<span class="spin"></span>Revisando`;await syncHealth(true);if(!S.gh.error)toast(S.gh.lastData&&Date.now()-S.gh.lastData<6e4?"Apple Salud actualizado":"Ya tienes lo último de tu iPhone");render()});
+  on("aSync",async()=>{const b=document.getElementById("aSync");b.disabled=true;b.innerHTML=`<span class="spin"></span>Revisando`;
+    const prev=S.gh.lastData;const res=await syncHealth(true);render();
+    if(S.gh.error)return;
+    if(res.files)return; // new data arrived: render() + toast already happened
+    openNoNewData(prev)});
   on("aSetup",openHealthSetup);on("aManual",openActiveManual);on("aForce",runShortcut);
   on("aAdd",()=>openWorkout(null));on("aAdd2",()=>openWorkout(null));
   on("statusLine",()=>{if(S.gh&&S.gh.error)openHealthSetup()});
@@ -593,6 +597,16 @@ function bindView(){
     on("sKey",()=>openKeySheet(false));on("sWatch",openHealthSetup);
     on("bExport",exportBackup);on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
   }
+}
+
+function openNoNewData(prev){
+  openSheet(`<h3 style="margin-top:2px">No hay datos nuevos</h3>
+  <div class="muted" style="margin-bottom:14px">Tu iPhone ${prev?`subió datos por última vez <b style="color:var(--text)">${ago(prev)}</b>`:"todavía no ha subido datos"}. Lo que registraste después en el Apple Watch llega cuando corre el atajo, por ejemplo al abrir WhatsApp o al terminar un entrenamiento.</div>
+  <button class="btn blue" id="nnAsk">${ic("sync")}Pedírselos al iPhone ahora</button>
+  <div class="foot" style="padding:8px 4px 0">Se abre Atajos un momento. Regresa a Macros y en unos segundos se actualiza sola.</div>
+  <button class="btn gray" style="margin-top:14px" id="nnClose">Cerrar</button>`);
+  $("#nnAsk").onclick=()=>{closeSheet();runShortcut()};
+  $("#nnClose").onclick=closeSheet;
 }
 
 /* ---------- sheets ---------- */
@@ -966,47 +980,52 @@ async function mergeSalud(days){
 /* --- GitHub relay --- */
 function ghReady(){return !!(S.gh&&S.gh.token&&S.gh.owner&&S.gh.repo)}
 async function gh(path,opts={},tok){
-  const r=await fetch(GH_API+path,{...opts,headers:{Authorization:"Bearer "+(tok||S.gh.token),Accept:opts.accept||"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opts.body?{"Content-Type":"application/json"}:{})}});
+  const r=await fetch(GH_API+path,{...opts,cache:"no-store",headers:{Authorization:"Bearer "+(tok||S.gh.token),Accept:opts.accept||"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opts.body?{"Content-Type":"application/json"}:{})}});
   if(!r.ok){const e=new Error("gh "+r.status);e.status=r.status;throw e}
   return r;
 }
 function b64(str){return btoa(unescape(encodeURIComponent(str)))}
-let syncing=false,lastSyncTry=0;
-async function syncHealth(force){
-  if(!ghReady()||syncing||!navigator.onLine)return;
-  if(!force&&Date.now()-lastSyncTry<20000)return;
-  syncing=true;lastSyncTry=Date.now();
-  const {owner,repo}=S.gh;
-  try{
-    let list=[];
-    try{list=await (await gh(`/repos/${owner}/${repo}/contents/salud`)).json()}
-    catch(e){if(e.status!==404)throw e}
-    const files=(Array.isArray(list)?list:[]).filter(f=>f.type==="file").sort((a,b)=>a.name.localeCompare(b.name)).slice(-60);
-    let changed=0;
-    for(const f of files){
-      try{
-        const txt=await (await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{accept:"application/vnd.github.raw+json"})).text();
-        const days=parseSalud(txt);
-        if(days)changed+=await mergeSalud(days);
-      }catch(e){if(e.status===401||e.status===403)throw e}
+let syncing=null,lastSyncTry=0;
+/* Downloads whatever the shortcut uploaded. Returns {files, changed} so the button can explain the result.
+   A sync already in progress is shared instead of skipped. */
+function syncHealth(force){
+  if(!ghReady()||!navigator.onLine)return Promise.resolve({files:0,changed:0,skipped:true});
+  if(syncing)return syncing;
+  if(!force&&Date.now()-lastSyncTry<20000)return Promise.resolve({files:0,changed:0,skipped:true});
+  lastSyncTry=Date.now();
+  syncing=(async()=>{
+    const {owner,repo}=S.gh;let files=[],changed=0;
+    try{
+      let list=[];
+      try{list=await (await gh(`/repos/${owner}/${repo}/contents/salud`)).json()}
+      catch(e){if(e.status!==404)throw e}
+      files=(Array.isArray(list)?list:[]).filter(f=>f.type==="file").sort((a,b)=>a.name.localeCompare(b.name)).slice(-60);
+      for(const f of files){
+        try{
+          const txt=await (await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{accept:"application/vnd.github.raw+json"})).text();
+          const days=parseSalud(txt);
+          if(days)changed+=await mergeSalud(days);
+        }catch(e){if(e.status===401||e.status===403)throw e}
+      }
+      S.gh.lastSync=Date.now();if(files.length)S.gh.lastData=Date.now();S.gh.error="";
+      await saveSettings();
+      render();
+      if(files.length&&changed)toast("Apple Salud actualizado");
+      // tidy up: processed files are deleted one by one (GitHub rejects parallel commits)
+      for(const f of files){try{await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{method:"DELETE",body:JSON.stringify({message:"procesado",sha:f.sha})})}catch(e){}}
+    }catch(e){
+      S.gh.error=e.status===401?"La clave de GitHub caducó o no es válida.":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos.":"No pude conectar con GitHub.";
+      render();
     }
-    S.gh.lastSync=Date.now();if(files.length)S.gh.lastData=Date.now();
-    await saveSettings();
-    if(changed){render();}else renderActivity();
-    if(files.length&&changed)toast("Apple Salud actualizado");
-    // tidy up: processed files are deleted one by one (GitHub rejects parallel commits)
-    for(const f of files){try{await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{method:"DELETE",body:JSON.stringify({message:"procesado",sha:f.sha})})}catch(e){}}
-    S.gh.error="";
-  }catch(e){
-    S.gh.error=e.status===401?"La clave de GitHub caducó o no es válida.":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos.":"No pude conectar con GitHub.";
-    renderActivity();
-  }finally{syncing=false}
+    return {files:files.length,changed};
+  })().finally(()=>{syncing=null});
+  return syncing;
 }
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden)return;
   syncHealth(true);
   // coming back right after running the shortcut: the upload may land a few seconds later
-  if(Date.now()-(S.ranShortcutAt||0)<180000)setTimeout(()=>syncHealth(true),7000);
+  if(Date.now()-(S.ranShortcutAt||0)<180000){setTimeout(()=>syncHealth(true),5000);setTimeout(()=>syncHealth(true),12000);setTimeout(()=>syncHealth(true),25000)}
 });
 window.addEventListener("online",()=>syncHealth(true));
 function ago(t){if(!t)return "";const m=Math.round((Date.now()-t)/60000);return m<1?"hace un momento":m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} d`}
@@ -1066,7 +1085,7 @@ function openHealthSetup(){
     </ol></div>
   <div class="rowbtns"><button class="btn ghost" id="hsClose">Cerrar</button>${ready?`<button class="btn gray danger" id="hsOff">Desconectar</button>`:""}</div>`);
   bindCopy($("#sheetBody"));
-  $("#hsClose").onclick=closeSheet;
+  $("#hsClose").onclick=()=>{closeSheet();render()};
   const off=$("#hsOff");if(off)off.onclick=async()=>{if(off.dataset.sure){S.gh=null;await saveSettings();closeSheet();render();toast("Apple Salud desconectado")}else{off.dataset.sure="1";off.textContent="¿Seguro?"}};
   $("#scTest").onclick=()=>{runShortcut()};
   $("#ghTest").onclick=async()=>{
@@ -1081,7 +1100,7 @@ function openHealthSetup(){
       const put=await (await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"PUT",body:JSON.stringify({message:"prueba",content:b64("ok")})},t)).json();
       try{await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"DELETE",body:JSON.stringify({message:"prueba",sha:put.content.sha})},t)}catch(e){}
       S.gh={...(S.gh||{}),token:t,owner:ow,repo:rp,error:""};await saveSettings();
-      openHealthSetup();toast("Conectado a GitHub");
+      render();openHealthSetup();toast("Conectado a GitHub");syncHealth(true);
     }catch(e){
       st.textContent=e.status===401?"Esa clave no es válida.":e.status===404?"No encuentro el repositorio macro-datos, o la clave no tiene acceso a él (revisa el paso 2).":e.status===403?"La clave no tiene permiso de escritura (Contents: Read and write).":"No pude conectar con GitHub.";
     }

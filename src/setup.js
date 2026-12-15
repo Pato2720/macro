@@ -52,7 +52,7 @@ function openHealthSetup(){
     </ol></div>
   <div class="rowbtns"><button class="btn ghost" id="hsClose">Cerrar</button>${ready?`<button class="btn gray danger" id="hsOff">Desconectar</button>`:""}</div>`);
   bindCopy($("#sheetBody"));
-  $("#hsClose").onclick=closeSheet;
+  $("#hsClose").onclick=()=>{closeSheet();render()};
   const off=$("#hsOff");if(off)off.onclick=async()=>{if(off.dataset.sure){S.gh=null;await saveSettings();closeSheet();render();toast("Apple Salud desconectado")}else{off.dataset.sure="1";off.textContent="¿Seguro?"}};
   $("#scTest").onclick=()=>{runShortcut()};
   $("#ghTest").onclick=async()=>{
@@ -67,7 +67,7 @@ function openHealthSetup(){
       const put=await (await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"PUT",body:JSON.stringify({message:"prueba",content:b64("ok")})},t)).json();
       try{await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"DELETE",body:JSON.stringify({message:"prueba",sha:put.content.sha})},t)}catch(e){}
       S.gh={...(S.gh||{}),token:t,owner:ow,repo:rp,error:""};await saveSettings();
-      openHealthSetup();toast("Conectado a GitHub");
+      render();openHealthSetup();toast("Conectado a GitHub");syncHealth(true);
     }catch(e){
       st.textContent=e.status===401?"Esa clave no es válida.":e.status===404?"No encuentro el repositorio macro-datos, o la clave no tiene acceso a él (revisa el paso 2).":e.status===403?"La clave no tiene permiso de escritura (Contents: Read and write).":"No pude conectar con GitHub.";
     }

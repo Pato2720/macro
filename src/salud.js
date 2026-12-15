@@ -71,47 +71,52 @@ async function mergeSalud(days){
 /* --- GitHub relay --- */
 function ghReady(){return !!(S.gh&&S.gh.token&&S.gh.owner&&S.gh.repo)}
 async function gh(path,opts={},tok){
-  const r=await fetch(GH_API+path,{...opts,headers:{Authorization:"Bearer "+(tok||S.gh.token),Accept:opts.accept||"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opts.body?{"Content-Type":"application/json"}:{})}});
+  const r=await fetch(GH_API+path,{...opts,cache:"no-store",headers:{Authorization:"Bearer "+(tok||S.gh.token),Accept:opts.accept||"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opts.body?{"Content-Type":"application/json"}:{})}});
   if(!r.ok){const e=new Error("gh "+r.status);e.status=r.status;throw e}
   return r;
 }
 function b64(str){return btoa(unescape(encodeURIComponent(str)))}
-let syncing=false,lastSyncTry=0;
-async function syncHealth(force){
-  if(!ghReady()||syncing||!navigator.onLine)return;
-  if(!force&&Date.now()-lastSyncTry<20000)return;
-  syncing=true;lastSyncTry=Date.now();
-  const {owner,repo}=S.gh;
-  try{
-    let list=[];
-    try{list=await (await gh(`/repos/${owner}/${repo}/contents/salud`)).json()}
-    catch(e){if(e.status!==404)throw e}
-    const files=(Array.isArray(list)?list:[]).filter(f=>f.type==="file").sort((a,b)=>a.name.localeCompare(b.name)).slice(-60);
-    let changed=0;
-    for(const f of files){
-      try{
-        const txt=await (await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{accept:"application/vnd.github.raw+json"})).text();
-        const days=parseSalud(txt);
-        if(days)changed+=await mergeSalud(days);
-      }catch(e){if(e.status===401||e.status===403)throw e}
+let syncing=null,lastSyncTry=0;
+/* Downloads whatever the shortcut uploaded. Returns {files, changed} so the button can explain the result.
+   A sync already in progress is shared instead of skipped. */
+function syncHealth(force){
+  if(!ghReady()||!navigator.onLine)return Promise.resolve({files:0,changed:0,skipped:true});
+  if(syncing)return syncing;
+  if(!force&&Date.now()-lastSyncTry<20000)return Promise.resolve({files:0,changed:0,skipped:true});
+  lastSyncTry=Date.now();
+  syncing=(async()=>{
+    const {owner,repo}=S.gh;let files=[],changed=0;
+    try{
+      let list=[];
+      try{list=await (await gh(`/repos/${owner}/${repo}/contents/salud`)).json()}
+      catch(e){if(e.status!==404)throw e}
+      files=(Array.isArray(list)?list:[]).filter(f=>f.type==="file").sort((a,b)=>a.name.localeCompare(b.name)).slice(-60);
+      for(const f of files){
+        try{
+          const txt=await (await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{accept:"application/vnd.github.raw+json"})).text();
+          const days=parseSalud(txt);
+          if(days)changed+=await mergeSalud(days);
+        }catch(e){if(e.status===401||e.status===403)throw e}
+      }
+      S.gh.lastSync=Date.now();if(files.length)S.gh.lastData=Date.now();S.gh.error="";
+      await saveSettings();
+      render();
+      if(files.length&&changed)toast("Apple Salud actualizado");
+      // tidy up: processed files are deleted one by one (GitHub rejects parallel commits)
+      for(const f of files){try{await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{method:"DELETE",body:JSON.stringify({message:"procesado",sha:f.sha})})}catch(e){}}
+    }catch(e){
+      S.gh.error=e.status===401?"La clave de GitHub caducó o no es válida.":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos.":"No pude conectar con GitHub.";
+      render();
     }
-    S.gh.lastSync=Date.now();if(files.length)S.gh.lastData=Date.now();
-    await saveSettings();
-    if(changed){render();}else renderActivity();
-    if(files.length&&changed)toast("Apple Salud actualizado");
-    // tidy up: processed files are deleted one by one (GitHub rejects parallel commits)
-    for(const f of files){try{await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{method:"DELETE",body:JSON.stringify({message:"procesado",sha:f.sha})})}catch(e){}}
-    S.gh.error="";
-  }catch(e){
-    S.gh.error=e.status===401?"La clave de GitHub caducó o no es válida.":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos.":"No pude conectar con GitHub.";
-    renderActivity();
-  }finally{syncing=false}
+    return {files:files.length,changed};
+  })().finally(()=>{syncing=null});
+  return syncing;
 }
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden)return;
   syncHealth(true);
   // coming back right after running the shortcut: the upload may land a few seconds later
-  if(Date.now()-(S.ranShortcutAt||0)<180000)setTimeout(()=>syncHealth(true),7000);
+  if(Date.now()-(S.ranShortcutAt||0)<180000){setTimeout(()=>syncHealth(true),5000);setTimeout(()=>syncHealth(true),12000);setTimeout(()=>syncHealth(true),25000)}
 });
 window.addEventListener("online",()=>syncHealth(true));
 function ago(t){if(!t)return "";const m=Math.round((Date.now()-t)/60000);return m<1?"hace un momento":m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} d`}
