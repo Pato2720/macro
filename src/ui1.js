@@ -134,11 +134,26 @@ function bindSeg(id,cb){
   const vv=window.visualViewport,root=document.documentElement;
   const fit=()=>{
     const h=vv?vv.height:window.innerHeight;
-    const kb=vv?Math.max(0,window.innerHeight-vv.height-vv.offsetTop):0;
+    const wasOpen=root.classList.contains("kb-open");
+    // small differences between the window and the visible area are not a keyboard; treating them as one lifted sheets
+    let kb=vv?Math.max(0,window.innerHeight-vv.height-vv.offsetTop):0;if(kb<80)kb=0;
     root.style.setProperty("--vvh",h+"px");root.style.setProperty("--kb",kb+"px");
-    root.classList.toggle("kb-open",kb>80);
+    root.classList.toggle("kb-open",kb>0);
     if(kb<1&&(window.scrollY||document.documentElement.scrollTop))window.scrollTo(0,0);
+    if(kb>0&&!wasOpen)setTimeout(revealFocused,60);
   };
+  // Keep the field you are typing in visible: scroll its own list (sheet or page) so it sits in the
+  // upper part of what is still visible above the keyboard. Works whether or not iOS also panned the page.
+  function revealFocused(){
+    const el=document.activeElement;
+    if(!el||!/^(INPUT|TEXTAREA)$/.test(el.tagName))return;
+    const box=el.closest("#sheetBody")||el.closest("#scroll");if(!box)return;
+    const top=(vv?vv.offsetTop:0)+(box.id==="sheetBody"?(box.querySelector(".snav")?.offsetHeight||0)+24:24)+(box.id==="scroll"?parseFloat(getComputedStyle(box).paddingTop)||0:0);
+    const bottom=(vv?vv.offsetTop+vv.height:window.innerHeight)-16;
+    const r=el.getBoundingClientRect();
+    if(r.top<top||r.bottom>bottom){box.scrollTop+=r.top-(top+Math.max(0,(bottom-top)*0.25-r.height/2))}
+  }
+  document.addEventListener("focusin",e=>{if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)){setTimeout(revealFocused,320);setTimeout(revealFocused,650)}});
   if(vv){vv.addEventListener("resize",fit);vv.addEventListener("scroll",fit)}
   window.addEventListener("resize",fit);window.addEventListener("orientationchange",()=>setTimeout(fit,300));
   document.addEventListener("focusout",()=>setTimeout(()=>{const a=document.activeElement;if(!a||a===document.body){window.scrollTo(0,0);fit()}},80));

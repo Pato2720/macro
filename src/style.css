@@ -16,7 +16,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
 html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--bg);height:100%;overflow:hidden}
 body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:var(--fs);line-height:1.3;letter-spacing:-.01em;
-  -webkit-font-smoothing:antialiased;height:100%;height:100dvh;overflow:hidden;display:flex;flex-direction:column;position:fixed;inset:0}
+  -webkit-font-smoothing:antialiased;overflow:hidden;display:flex;flex-direction:column;position:fixed;top:0;left:0;right:0;bottom:0;margin:0}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;letter-spacing:inherit}
 button,a,label,input,textarea,.row,.tab,.wd{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text}
@@ -156,7 +156,8 @@ button.row:active,a.row:active{background:var(--card2)}
 .trend .avg small{font-size:16px;color:var(--sec);font-weight:600;margin-left:3px}
 .trend .sub{font-size:13px;color:var(--sec);margin-bottom:12px}
 .chart{width:100%;height:120px}
-.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--sec);margin-top:6px;font-weight:600}
+.axis{display:grid;grid-template-columns:repeat(var(--n,7),minmax(0,1fr));text-align:center;font-size:11px;color:var(--sec);margin-top:6px;font-weight:600}
+.axis.ends{display:flex;justify-content:space-between}
 
 /* tab bar */
 .tabbar{position:relative;flex:none;z-index:5;display:flex;justify-content:space-around;align-items:flex-start;
@@ -169,16 +170,17 @@ button.row:active,a.row:active{background:var(--card2)}
 .tab.add{flex:none;width:clamp(50px,14.5vw,60px);height:clamp(42px,11.8vw,46px);margin-top:-1px;border-radius:16px;background:var(--red);color:#fff;justify-content:center;box-shadow:0 6px 18px rgba(250,17,79,.35)}
 .tab.add .ic{width:26px;height:26px}
 
-.kb-open .tabbar{visibility:hidden}
 /* sheets */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s;z-index:10}
 .scrim.on{opacity:1;pointer-events:auto}
-.sheet{position:fixed;left:0;right:0;bottom:var(--kb,0px);margin:0 auto;max-width:640px;z-index:11;background:var(--card);border-radius:14px 14px 0 0;
-  max-height:calc(var(--vvh,100dvh) - env(safe-area-inset-top) - 10px);
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;z-index:11;background:var(--card);border-radius:14px 14px 0 0;
+  max-height:calc(100% - env(safe-area-inset-top) - 10px);
   display:flex;flex-direction:column;transform:translateY(102%);transition:transform .32s cubic-bezier(.2,.85,.25,1)}
 .sheet.on{transform:none}
 .sheet-in{overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 var(--pad) calc(24px + env(safe-area-inset-bottom));max-width:600px;width:100%;margin:0 auto}
-.kb-open .sheet-in{padding-bottom:16px}
+/* while typing: extra room at the end so any field can be scrolled above the keyboard (nothing resizes) */
+.kb-open .sheet-in{padding-bottom:55vh}
+.kb-open #view{padding-bottom:55vh}
 .grab{width:36px;height:5px;border-radius:3px;background:#48484a;margin:6px auto 4px}
 .snav{position:sticky;top:0;z-index:2;background:var(--card);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;min-height:50px;margin:0 calc(var(--pad) * -1) 8px;padding:0 var(--pad);font-size:var(--fs)}
 .snav .l,.snav .r{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -204,7 +206,7 @@ textarea.field{height:110px;padding:12px 14px;resize:none;line-height:1.35}
 .item .x{width:28px;height:28px;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--sec)}
 .item .x .ic{width:14px;height:14px}
 .nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(4px,1.6vw,6px);margin-top:6px}
-.nums label{min-width:0;font-size:clamp(10px,2.9vw,11px);font-weight:600;display:flex;flex-direction:column;gap:4px;text-transform:uppercase;letter-spacing:.02em}
+.nums label{min-width:0;font-size:clamp(10px,2.9vw,11px);font-weight:600;display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:center;text-transform:uppercase;letter-spacing:.02em}
 .nums input{width:100%;min-width:0;height:40px;padding:0 2px;border-radius:10px;border:0;background:var(--card);text-align:center;font-family:var(--round);outline:none}
 .totals{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card2);border-radius:14px;padding:12px 6px;text-align:center;margin:6px 0 4px}
 .totals b{display:block;font-family:var(--round);font-size:clamp(16px,5vw,21px);font-weight:600}

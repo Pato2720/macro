@@ -161,7 +161,7 @@ async function loadTrends(){
     const bars=rows.map((r,i)=>{const h=Math.max(r[k]>0?3:0,(r[k]/max)*H);return `<rect x="${i*bw+pad}" y="${H-h}" width="${bw-pad*2}" height="${h}" rx="${Math.min(4,(bw-pad*2)/2)}" fill="${color}" ${r[k]>0?"":'fill-opacity=".2"'}/>`}).join("");
     const gy=H-(goal/max)*H;
     return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}<line x1="0" x2="${W}" y1="${gy}" y2="${gy}" stroke="#fff" stroke-opacity=".5" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/></svg>
-    <div class="axis">${n===7?rows.map(r=>`<span>${r.d.toLocaleDateString("es-MX",{weekday:"narrow"}).toUpperCase()}</span>`).join(""):`<span>${rows[0].d.toLocaleDateString("es-MX",{day:"numeric",month:"short"})}</span><span>Hoy</span>`}</div>`;
+    ${n===7?`<div class="axis" style="--n:${n}">${rows.map(r=>`<span>${r.d.toLocaleDateString("es-MX",{weekday:"narrow"}).toUpperCase()}</span>`).join("")}</div>`:`<div class="axis ends"><span>${rows[0].d.toLocaleDateString("es-MX",{day:"numeric",month:"short"})}</span><span>Hoy</span></div>`}`;
   };
   const card=(k,label,unit,color,goal,src,sub)=>`<div class="card trend"><div class="k" style="color:${color}">${label}</div>
     <div class="avg">${cnt("tr"+k,avg(k,src))}<small>${unit}</small></div><div class="sub">${sub} · meta ${fmt(goal)} ${unit}</div>${chart(k,color,goal)}</div>`;
