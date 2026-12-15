@@ -34,6 +34,9 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:10
 body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:var(--fs);line-height:1.3;letter-spacing:-.01em;
   -webkit-font-smoothing:antialiased;height:100%;height:100dvh;overflow:hidden;display:flex;flex-direction:column;position:fixed;inset:0}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;letter-spacing:inherit}
+button,a,label,input,textarea,.row,.tab,.wd{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+.tabbar{touch-action:none}
 input,textarea,select{font:inherit;color:var(--text);font-size:17px!important;letter-spacing:inherit}
 svg{display:block}
 .ic{width:22px;height:22px;flex:none}
@@ -469,8 +472,9 @@ function bindSeg(id,cb){
 })();
 
 /* ---------- no zoom: pinch or focusing a field (double tap is handled by touch-action) ---------- */
-["gesturestart","gesturechange","gestureend"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
-document.addEventListener("touchmove",e=>{if(e.scale!==undefined&&e.scale!==1)e.preventDefault()},{passive:false});
+// Pinch zoom is blocked by Safari's own gesture events only. A global non-passive touchmove listener
+// would make iOS wait for JavaScript on every scroll, which delays taps, so there is none.
+["gesturestart","gesturechange"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
 
 /* ---------- storage: IndexedDB with localStorage fallback ---------- */
 const DB=(function(){
@@ -557,6 +561,12 @@ function render(){
   if(S.tab==="tendencias")loadTrends();
 }
 const renderActivity=()=>render();
+function refreshStatus(){
+  const st=document.getElementById("statusLine");
+  if(st&&ghReady()&&!S.gh.error)st.innerHTML=`<span class="dot on"></span>Apple Watch · revisado ${ago(S.gh.lastSync)||"ahora"}`;
+  const w=document.querySelector("#sWatch .t2");
+  if(w&&ghReady()&&!S.gh.error)w.textContent="Conectado · revisado "+ago(S.gh.lastSync);
+}
 
 function weekStrip(){
   const days=weekOf(S.date),today=startOfDay(new Date());
@@ -1175,15 +1185,17 @@ function syncHealth(force){
           if(days)changed+=await mergeSalud(days);
         }catch(e){if(e.status===401||e.status===403)throw e}
       }
+      const hadError=!!S.gh.error;
       S.gh.lastSync=Date.now();if(files.length)S.gh.lastData=Date.now();S.gh.error="";
-      await saveSettings();
-      render();
+      if(files.length||hadError||Date.now()-(S.gh.savedAt||0)>300000){S.gh.savedAt=Date.now();await saveSettings()}
+      // Redraw only when something changed; otherwise just refresh the status text so taps are never interrupted.
+      if(changed||hadError)render();else refreshStatus();
       if(files.length&&changed)toast("Apple Salud actualizado");
       // tidy up: processed files are deleted one by one (GitHub rejects parallel commits)
       for(const f of files){try{await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{method:"DELETE",body:JSON.stringify({message:"procesado",sha:f.sha})})}catch(e){}}
     }catch(e){
-      S.gh.error=e.status===401?"La clave de GitHub caducó o no es válida.":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos.":"No pude conectar con GitHub.";
-      render();
+      const msg=e.status===401?"La clave de GitHub caducó o no es válida.":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos.":"No pude conectar con GitHub.";
+      if(msg!==S.gh.error){S.gh.error=msg;render()}
     }
     return {files:files.length,changed};
   })().finally(()=>{syncing=null});
@@ -1198,7 +1210,8 @@ document.addEventListener("visibilitychange",()=>{
 window.addEventListener("online",()=>syncHealth(true));
 // While Macros is on screen, check every 20 s. Running the shortcut with Back Tap, Control Center or the
 // Action button keeps you in the app, so there is no "came back" moment to react to.
-setInterval(()=>{if(!document.hidden&&!sheetOpen())syncHealth(true)},20000);
+let lastTouch=0;document.addEventListener("touchstart",()=>{lastTouch=Date.now()},{passive:true,capture:true});
+setInterval(()=>{if(!document.hidden&&!sheetOpen()&&Date.now()-lastTouch>1500)syncHealth(true)},20000);
 function ago(t){if(!t)return "";const m=Math.round((Date.now()-t)/60000);return m<1?"hace un momento":m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} d`}
 function runShortcut(){S.ranShortcutAt=Date.now();location.href="shortcuts://run-shortcut?name="+encodeURIComponent(SHORTCUT)}
 

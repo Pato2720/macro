@@ -144,5 +144,6 @@ function bindSeg(id,cb){
 })();
 
 /* ---------- no zoom: pinch or focusing a field (double tap is handled by touch-action) ---------- */
-["gesturestart","gesturechange","gestureend"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
-document.addEventListener("touchmove",e=>{if(e.scale!==undefined&&e.scale!==1)e.preventDefault()},{passive:false});
+// Pinch zoom is blocked by Safari's own gesture events only. A global non-passive touchmove listener
+// would make iOS wait for JavaScript on every scroll, which delays taps, so there is none.
+["gesturestart","gesturechange"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));

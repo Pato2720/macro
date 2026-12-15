@@ -98,15 +98,17 @@ function syncHealth(force){
           if(days)changed+=await mergeSalud(days);
         }catch(e){if(e.status===401||e.status===403)throw e}
       }
+      const hadError=!!S.gh.error;
       S.gh.lastSync=Date.now();if(files.length)S.gh.lastData=Date.now();S.gh.error="";
-      await saveSettings();
-      render();
+      if(files.length||hadError||Date.now()-(S.gh.savedAt||0)>300000){S.gh.savedAt=Date.now();await saveSettings()}
+      // Redraw only when something changed; otherwise just refresh the status text so taps are never interrupted.
+      if(changed||hadError)render();else refreshStatus();
       if(files.length&&changed)toast("Apple Salud actualizado");
       // tidy up: processed files are deleted one by one (GitHub rejects parallel commits)
       for(const f of files){try{await gh(`/repos/${owner}/${repo}/contents/salud/${encodeURIComponent(f.name)}`,{method:"DELETE",body:JSON.stringify({message:"procesado",sha:f.sha})})}catch(e){}}
     }catch(e){
-      S.gh.error=e.status===401?"La clave de GitHub caducó o no es válida.":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos.":"No pude conectar con GitHub.";
-      render();
+      const msg=e.status===401?"La clave de GitHub caducó o no es válida.":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos.":"No pude conectar con GitHub.";
+      if(msg!==S.gh.error){S.gh.error=msg;render()}
     }
     return {files:files.length,changed};
   })().finally(()=>{syncing=null});
@@ -121,6 +123,7 @@ document.addEventListener("visibilitychange",()=>{
 window.addEventListener("online",()=>syncHealth(true));
 // While Macros is on screen, check every 20 s. Running the shortcut with Back Tap, Control Center or the
 // Action button keeps you in the app, so there is no "came back" moment to react to.
-setInterval(()=>{if(!document.hidden&&!sheetOpen())syncHealth(true)},20000);
+let lastTouch=0;document.addEventListener("touchstart",()=>{lastTouch=Date.now()},{passive:true,capture:true});
+setInterval(()=>{if(!document.hidden&&!sheetOpen()&&Date.now()-lastTouch>1500)syncHealth(true)},20000);
 function ago(t){if(!t)return "";const m=Math.round((Date.now()-t)/60000);return m<1?"hace un momento":m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} d`}
 function runShortcut(){S.ranShortcutAt=Date.now();location.href="shortcuts://run-shortcut?name="+encodeURIComponent(SHORTCUT)}

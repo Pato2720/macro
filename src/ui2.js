@@ -57,6 +57,12 @@ function render(){
   if(S.tab==="tendencias")loadTrends();
 }
 const renderActivity=()=>render();
+function refreshStatus(){
+  const st=document.getElementById("statusLine");
+  if(st&&ghReady()&&!S.gh.error)st.innerHTML=`<span class="dot on"></span>Apple Watch · revisado ${ago(S.gh.lastSync)||"ahora"}`;
+  const w=document.querySelector("#sWatch .t2");
+  if(w&&ghReady()&&!S.gh.error)w.textContent="Conectado · revisado "+ago(S.gh.lastSync);
+}
 
 function weekStrip(){
   const days=weekOf(S.date),today=startOfDay(new Date());
