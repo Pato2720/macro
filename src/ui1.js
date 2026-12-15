@@ -130,6 +130,7 @@ function bindSeg(id,cb){
 /* ---------- fit the screen and the keyboard ----------
    The app is a fixed frame (content scrolls inside, tab bar sits below it). When the keyboard opens,
    sheets sit on top of it, and when it closes iOS's leftover page shift is undone so nothing floats up. */
+let healViewport=()=>{};
 (function fitViewport(){
   const vv=window.visualViewport,root=document.documentElement;
   const fit=()=>{
@@ -154,6 +155,32 @@ function bindSeg(id,cb){
     if(r.top<top||r.bottom>bottom){box.scrollTop+=r.top-(top+Math.max(0,(bottom-top)*0.25-r.height/2))}
   }
   document.addEventListener("focusin",e=>{if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)){setTimeout(revealFocused,320);setTimeout(revealFocused,650)}});
+
+  /* iOS Home Screen apps: after the keyboard closes, WebKit can keep the app's canvas shrunk (≈59 px short)
+     for the rest of the session, which leaves a black band under the tab bar. We remember the tallest height
+     seen for the current width and, if the app is left shorter once the keyboard is gone, hide and show the
+     full-height frame for one reflow so WebKit measures the screen again. */
+  const tallest={};
+  const note=()=>{const w=window.innerWidth;tallest[w]=Math.max(tallest[w]||0,window.innerHeight)};
+  note();window.addEventListener("resize",note);
+  function remeasure(){
+    const w=window.innerWidth,max=tallest[w]||0;
+    const kbOpen=root.classList.contains("kb-open");
+    const a=document.activeElement;if(kbOpen||(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)))return;
+    if(!max||window.innerHeight>=max-4)return;
+    const sc=document.getElementById("scroll"),sb=document.getElementById("sheetBody");
+    const t1=sc?sc.scrollTop:0,t2=sb?sb.scrollTop:0;
+    document.body.style.display="none";void document.body.offsetHeight;document.body.style.display="";
+    if(sc)sc.scrollTop=t1;if(sb)sb.scrollTop=t2;
+    fit();note();
+  }
+  let lastBatch=0,lastFix=0;
+  const fixOnce=()=>{if(Date.now()-lastFix<700)return;const before=window.innerHeight;remeasure();if(window.innerHeight!==before||document.body.style.display==="")lastFix=Date.now()};
+  const later=()=>{if(Date.now()-lastBatch<1000)return;lastBatch=Date.now();setTimeout(fixOnce,140);setTimeout(fixOnce,900)};
+  healViewport=later;
+  document.addEventListener("focusout",e=>{if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName))later()});
+  if(vv)vv.addEventListener("resize",()=>{if(!root.classList.contains("kb-open"))later()});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)later()});
   if(vv){vv.addEventListener("resize",fit);vv.addEventListener("scroll",fit)}
   window.addEventListener("resize",fit);window.addEventListener("orientationchange",()=>setTimeout(fit,300));
   document.addEventListener("focusout",()=>setTimeout(()=>{const a=document.activeElement;if(!a||a===document.body){window.scrollTo(0,0);fit()}},80));

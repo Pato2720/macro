@@ -30,7 +30,7 @@ async function saveDay(){
   S.day.date=k.slice(2);S.week[k]=S.day;render();
   try{await DB.set(k,S.day)}catch(e){toast("No se pudo guardar")}
 }
-function go(tab){if(tab!==S.tab)S.anim="tab";S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();$("#scroll").scrollTop=0}
+function go(tab){healViewport();if(tab!==S.tab)S.anim="tab";S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();$("#scroll").scrollTop=0}
 function setDate(d){d=startOfDay(d);if(keyOf(d)!==keyOf(S.date))S.anim=d<S.date?"fromLeft":"fromRight";S.date=d;loadDay()}
 
 /* ---------- views ---------- */
