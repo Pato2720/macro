@@ -119,5 +119,8 @@ document.addEventListener("visibilitychange",()=>{
   if(Date.now()-(S.ranShortcutAt||0)<180000){setTimeout(()=>syncHealth(true),5000);setTimeout(()=>syncHealth(true),12000);setTimeout(()=>syncHealth(true),25000)}
 });
 window.addEventListener("online",()=>syncHealth(true));
+// While Macros is on screen, check every 20 s. Running the shortcut with Back Tap, Control Center or the
+// Action button keeps you in the app, so there is no "came back" moment to react to.
+setInterval(()=>{if(!document.hidden&&!sheetOpen())syncHealth(true)},20000);
 function ago(t){if(!t)return "";const m=Math.round((Date.now()-t)/60000);return m<1?"hace un momento":m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} d`}
 function runShortcut(){S.ranShortcutAt=Date.now();location.href="shortcuts://run-shortcut?name="+encodeURIComponent(SHORTCUT)}

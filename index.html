@@ -602,8 +602,9 @@ function bindView(){
 function openNoNewData(prev){
   openSheet(`<h3 style="margin-top:2px">No hay datos nuevos</h3>
   <div class="muted" style="margin-bottom:14px">Tu iPhone ${prev?`subió datos por última vez <b style="color:var(--text)">${ago(prev)}</b>`:"todavía no ha subido datos"}. Lo que registraste después en el Apple Watch llega cuando corre el atajo, por ejemplo al abrir WhatsApp o al terminar un entrenamiento.</div>
+  <div class="note"><b>Sin salir de Macros:</b> toca dos veces la parte trasera del iPhone (si configuraste Toque atrás) o usa el botón del Centro de control. El atajo corre en segundo plano y aquí se actualiza solo en unos segundos.</div>
   <button class="btn blue" id="nnAsk">${ic("sync")}Pedírselos al iPhone ahora</button>
-  <div class="foot" style="padding:8px 4px 0">Se abre Atajos un momento. Regresa a Macros y en unos segundos se actualiza sola.</div>
+  <div class="foot" style="padding:8px 4px 0">Este botón abre Atajos un momento. Regresa a Macros y se actualiza sola.</div>
   <button class="btn gray" style="margin-top:14px" id="nnClose">Cerrar</button>`);
   $("#nnAsk").onclick=()=>{closeSheet();runShortcut()};
   $("#nnClose").onclick=closeSheet;
@@ -1028,6 +1029,9 @@ document.addEventListener("visibilitychange",()=>{
   if(Date.now()-(S.ranShortcutAt||0)<180000){setTimeout(()=>syncHealth(true),5000);setTimeout(()=>syncHealth(true),12000);setTimeout(()=>syncHealth(true),25000)}
 });
 window.addEventListener("online",()=>syncHealth(true));
+// While Macros is on screen, check every 20 s. Running the shortcut with Back Tap, Control Center or the
+// Action button keeps you in the app, so there is no "came back" moment to react to.
+setInterval(()=>{if(!document.hidden&&!sheetOpen())syncHealth(true)},20000);
 function ago(t){if(!t)return "";const m=Math.round((Date.now()-t)/60000);return m<1?"hace un momento":m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} d`}
 function runShortcut(){S.ranShortcutAt=Date.now();location.href="shortcuts://run-shortcut?name="+encodeURIComponent(SHORTCUT)}
 
