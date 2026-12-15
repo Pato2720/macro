@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Macros">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Macros</title>
+<style>
+/*CSS*/
+</style>
+</head>
+<body>
+<main id="view"></main>
+
+<nav class="tabbar" id="tabbar">
+  <button class="tab" data-tab="hoy"><span data-ic="rings"></span><b>Resumen</b></button>
+  <button class="tab" data-tab="actividad"><span data-ic="flame"></span><b>Actividad</b></button>
+  <button class="tab add" id="btnAdd" aria-label="Registrar comida"><span data-ic="plus"></span></button>
+  <button class="tab" data-tab="tendencias"><span data-ic="chart"></span><b>Tendencias</b></button>
+  <button class="tab" data-tab="ajustes"><span data-ic="gear"></span><b>Ajustes</b></button>
+</nav>
+
+<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"><div class="sheet-in" id="sheetBody"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/*JS*/
+</script>
+</body>
+</html>

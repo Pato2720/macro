@@ -1,0 +1,142 @@
+/* ---------- add food ---------- */
+function openAddSheet(){
+  openSheet(`<h3 style="margin-top:2px">Registrar comida</h3><div class="muted" style="margin-bottom:12px">Se guarda en ${esc(dayLabel(S.date,true).toLowerCase())}.</div>
+  <div class="action-list">
+    <button id="opPhoto"><div class="badgeic" style="background:var(--red);color:#fff">${ic("camera")}</div><div><div class="t1">Foto del plato</div><div class="t2">La IA identifica y calcula todo</div></div></button>
+    <button id="opText"><div class="badgeic" style="background:var(--purple);color:#fff">${ic("text")}</div><div><div class="t1">Describir lo que comí</div><div class="t2">Ej. “3 tacos al pastor y un agua”</div></div></button>
+    <button id="opManual"><div class="badgeic" style="background:#636366;color:#fff">${ic("pencil")}</div><div><div class="t1">Capturar a mano</div><div class="t2">Escribe calorías y macros</div></div></button>
+  </div>
+  <button class="btn gray" style="margin-top:12px" id="opCancel">Cancelar</button>`);
+  $("#opPhoto").onclick=()=>{closeSheet();startScan()};
+  $("#opText").onclick=openDescribe;
+  $("#opManual").onclick=()=>{openReview({});R.items=[blankItem()];renderReview()};
+  $("#opCancel").onclick=closeSheet;
+}
+function blankItem(name){return{nombre:name||"",porcion:"",gramos:0,kcal:"",p:"",c:"",f:""}}
+function startScan(){if(!S.apiKey){openKeySheet(true);return}$("#file").value="";$("#file").click()}
+function openDescribe(){
+  openSheet(`<textarea class="field" id="tDesc" placeholder="Ej. 3 tacos de pastor con piña y un agua de horchata mediana"></textarea>
+  <div class="foot" style="padding:8px 4px 0">Entre más detalle (cantidades, tamaño, cómo se preparó), mejor el cálculo.</div>`,
+  {title:"Describir comida",right:"Calcular",onRight:()=>{const d=$("#tDesc").value.trim();if(!d){toast("Describe tu comida");return}if(!S.apiKey){openKeySheet(true);return}openReview({});analyze("text",d)}});
+  setTimeout(()=>{const t=$("#tDesc");if(t)t.focus()},300);
+}
+$("#file").onchange=async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  let loaded;try{loaded=await loadImg(f)}catch(err){toast("No pude abrir esa imagen");return}
+  const big=draw(loaded.im,1024);
+  const dataUrl=big.toDataURL("image/jpeg",.82);
+  const thumb=squareThumb(loaded.im,140);
+  URL.revokeObjectURL(loaded.u);
+  openReview({preview:dataUrl,b64:dataUrl.split(",")[1]});R.thumb=thumb;
+  analyze("photo","");
+};
+
+/* ---------- review ---------- */
+let R=null;
+function openReview(o){
+  if(o.entry){const e=o.entry;R={id:e.id,ts:e.ts,editing:true,name:e.name,meal:e.meal,items:e.items||[],mult:e.mult||1,thumb:e.thumb||"",preview:e.thumb||"",conf:e.conf||"",note:"",nameTouched:true}}
+  else R={id:uid(),ts:Date.now(),editing:false,name:"",meal:guessMeal(),items:[],mult:1,thumb:"",preview:o.preview||"",b64:o.b64||"",conf:"",note:"",nameTouched:false};
+  renderReview();
+}
+function renderReview(){
+  if(!R)return;
+  const scroll=$("#sheetBody").scrollTop;
+  const confTxt={alta:"confianza alta",media:"confianza media",baja:"confianza baja"}[String(R.conf).toLowerCase()]||"";
+  const html=`
+  ${R.preview?`<img class="preview" src="${esc(R.preview)}" alt="" style="${R.editing?"max-height:140px":""}">`:""}
+  ${R.loading?`<div class="loading"><div class="spin"></div>Analizando tu comida…</div>`:""}
+  ${R.error?`<div class="note danger">${esc(R.error)}</div>`:""}
+  ${!R.loading&&R.note?`<div class="note">${esc(R.note)}${confTxt?` · ${confTxt}`:""}</div>`:""}
+  <input class="field" id="rName" placeholder="Nombre del platillo" value="${esc(R.name)}">
+  <div class="seg" id="rMeal" style="margin:10px 0 4px">${MEALS.map(([k,n])=>`<button class="${R.meal===k?"on":""}" data-k="${k}">${n}</button>`).join("")}</div>
+  ${S.apiKey&&(R.b64||R.items.length)&&!R.loading?`<div class="sec">Corregir con IA</div><div class="refine"><input class="field" id="rHint" placeholder="Ej. eran 3 tortillas, sin aceite"><button id="rRedo">Aplicar</button></div>`:""}
+  ${R.items.length||!R.loading?`<div class="sec">Alimentos</div>`:""}
+  <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><input data-f="nombre" value="${esc(i.nombre)}" placeholder="Alimento"><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
+    ${i.porcion||i.gramos?`<div class="por">${esc(i.porcion)}${i.gramos?` · ~${r0(i.gramos)} g`:""}</div>`:""}
+    <div class="nums">${[["kcal","Kcal","--red"],["p","Prot","--green"],["c","Carb","--orange"],["f","Grasa","--purple"]].map(([f,l,c])=>`<label style="color:var(${c})">${l}<input inputmode="decimal" data-f="${f}" value="${i[f]||""}"></label>`).join("")}</div></div>`).join("")}</div>
+  ${R.loading?"":`<button class="addrow" id="rAdd">${ic("plus")}Agregar alimento</button>`}
+  <div class="sec">Porción que comiste</div>
+  <div class="seg" id="rMult">${[[.5,"½"],[1,"Completa"],[1.5,"1½"],[2,"Doble"]].map(([v,l])=>`<button class="${R.mult===v?"on":""}" data-v="${v}">${l}</button>`).join("")}</div>
+  <div class="totals" id="rTot" style="margin-top:12px"></div>
+  ${R.editing?`<button class="btn gray danger" style="margin-top:18px" id="rDel">${ic("trash")}Eliminar registro</button>`:""}`;
+  openSheet(html,{title:R.editing?"Editar comida":"Revisa tu comida",right:R.editing?"Guardar":"Registrar",rightDisabled:R.loading||!R.items.length,onRight:saveReview});
+  $("#sheetBody").scrollTop=scroll;
+  updTotals();
+  $("#rName").oninput=e=>{R.name=e.target.value;R.nameTouched=true};
+  $("#rMeal").onclick=e=>{const b=e.target.closest("button");if(!b)return;R.meal=b.dataset.k;[...$("#rMeal").children].forEach(c=>c.classList.toggle("on",c===b))};
+  $("#rMult").onclick=e=>{const b=e.target.closest("button");if(!b)return;R.mult=+b.dataset.v;[...$("#rMult").children].forEach(c=>c.classList.toggle("on",c===b));updTotals()};
+  $("#rItems").oninput=e=>{const el=e.target,card=el.closest(".item");if(!card)return;R.items[+card.dataset.ix][el.dataset.f]=el.value;updTotals();$("#snR").disabled=!R.items.length};
+  $("#rItems").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;R.items.splice(+b.dataset.del,1);renderReview()};
+  const add=$("#rAdd");if(add)add.onclick=()=>{R.items.push(blankItem());renderReview();const ins=document.querySelectorAll('#rItems [data-f="nombre"]');if(ins.length)ins[ins.length-1].focus()};
+  const redo=$("#rRedo");if(redo)redo.onclick=()=>{const h=$("#rHint").value.trim();if(!h&&!R.b64){toast("Escribe qué corregir");return}analyze(R.b64?"photo":"text",h)};
+  const del=$("#rDel");if(del)del.onclick=()=>{if(del.dataset.sure){S.day.entries=S.day.entries.filter(x=>x.id!==R.id);closeSheet();saveDay();toast("Registro eliminado")}else{del.dataset.sure="1";del.innerHTML=ic("trash")+"Toca otra vez para confirmar"}};
+}
+function updTotals(){const t=totalsOf(R.items,R.mult);const el=$("#rTot");if(el)el.innerHTML=`<div><b style="color:var(--red)">${fmt(t.kcal)}</b><span>kcal</span></div><div><b style="color:var(--green)">${fmt(t.p)}</b><span>prot</span></div><div><b style="color:var(--orange)">${fmt(t.c)}</b><span>carb</span></div><div><b style="color:var(--purple)">${fmt(t.f)}</b><span>grasa</span></div>`}
+function saveReview(){
+  const items=R.items.filter(i=>String(i.nombre).trim()||num(i.kcal)).map(i=>({nombre:String(i.nombre).trim()||"Alimento",porcion:i.porcion||"",gramos:num(i.gramos),kcal:num(i.kcal),p:num(i.p),c:num(i.c),f:num(i.f)}));
+  if(!items.length){toast("Agrega al menos un alimento");return}
+  const e={id:R.id,ts:R.ts,meal:R.meal,name:(R.name||"").trim()||items[0].nombre,items,mult:R.mult,thumb:R.thumb||"",conf:R.conf||""};
+  const ix=S.day.entries.findIndex(x=>x.id===e.id);
+  if(ix>=0)S.day.entries[ix]=e;else S.day.entries.push(e);
+  const wasEdit=R.editing;closeSheet();if(S.tab!=="hoy")S.tab="hoy";saveDay();toast(wasEdit?"Cambios guardados":"Comida registrada");
+}
+
+/* ---------- Gemini key ---------- */
+function openKeySheet(firstRun){
+  openSheet(`<h3 style="margin-top:2px">${firstRun?"Activa el escáner con IA":"Escáner con IA"}</h3>
+  <div class="muted" style="margin-bottom:12px">Usa Gemini de Google, gratis. La clave se guarda solo en este iPhone.</div>
+  <ol class="steps"><li>Abre <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con tu cuenta de Google.</li><li>Toca <b>Create API key</b> y cópiala.</li><li>Pégala aquí y toca <b>Probar</b>.</li></ol>
+  <input class="field keybox" id="kKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…" value="${esc(S.apiKey)}">
+  <button class="btn blue" style="margin-top:10px" id="kTest">Probar</button>
+  <div class="muted" id="kStatus" style="margin-top:10px">${S.apiKey?(S.model?`<span class="ok">Conectado</span> · ${esc(S.model)}`:"Clave guardada"):""}</div>`,
+  {title:"",left:firstRun?"Ahora no":"Cerrar",right:"Listo",onRight:async()=>{const k=$("#kKey").value.trim();if(k!==S.apiKey){S.apiKey=k;S.model=""}await saveSettings();closeSheet();render()}});
+  $("#kTest").onclick=async()=>{
+    const key=$("#kKey").value.trim();const st=$("#kStatus");
+    if(!key){st.textContent="Pega tu clave primero.";return}
+    st.innerHTML='<span class="loading" style="margin:0"><span class="spin"></span>Probando…</span>';
+    try{const list=await listModels(key);
+      if(!list.length){st.textContent="La clave funciona, pero no encontré un modelo Flash disponible.";return}
+      S.apiKey=key;S.model=list[0];await saveSettings();
+      st.innerHTML=`<span class="ok">Listo</span> · usando ${esc(S.model)}`;
+    }catch(e){st.innerHTML=`<span class="danger">${e.kind==="key"?"Esa clave no es válida.":"No pude conectar. Revisa tu internet."}</span>`}
+  };
+}
+const openSettings=openKeySheet;
+
+/* ---------- activity sheets ---------- */
+function openActiveManual(){
+  const cur=S.day.burn?num(S.day.burn.active):"";
+  openSheet(`<div class="muted" style="margin:4px 2px 12px">Escribe las calorías activas del día (el anillo de Moverse en la app Fitness). Si tu Apple Watch se sincroniza, este número se reemplaza.</div>
+  <input class="field num" inputmode="numeric" id="mA" value="${cur}" placeholder="Ej. 450">`,
+  {title:"Calorías activas",right:"Guardar",onRight:()=>{const v=num($("#mA").value);S.day.burn=v?{active:v,source:"manual",at:Date.now()}:null;closeSheet();saveDay();toast("Calorías activas guardadas")}});
+  setTimeout(()=>{const t=$("#mA");if(t)t.focus()},300);
+}
+function openWorkout(w){
+  const isNew=!w;
+  w=w||{id:uid(),ts:Date.now(),type:"caminar",name:"",min:"",kcal:"",source:"manual"};
+  const fromWatch=w.source==="salud";
+  openSheet(`${fromWatch?`<div class="note">Viene de tu Apple Watch. Sus calorías ya están dentro de las activas del día, por eso no se suman dos veces.</div>`:""}
+  <div class="sec" style="margin-top:4px">Tipo</div>
+  <div class="types" id="wT">${WTYPES.map(t=>`<button class="${w.type===t[0]?"on":""}" data-t="${t[0]}">${ic(t[0])}${t[1]}</button>`).join("")}</div>
+  <div class="sec">Detalles</div>
+  <input class="field" id="wN" placeholder="Nombre (opcional)" value="${esc(w.name)}">
+  <div class="grid2" style="margin-top:10px"><label>Duración (min)<input class="field num" inputmode="numeric" id="wM" value="${w.min||""}"></label><label>Calorías (kcal)<input class="field num" inputmode="numeric" id="wK" value="${w.kcal?r0(w.kcal):""}"></label></div>
+  ${fromWatch?"":`<button class="addrow" id="wE">${ic("sparkle")}Estimar calorías</button><div class="foot" id="wEm" style="padding:0 4px"></div>`}
+  ${isNew?"":`<button class="btn gray danger" style="margin-top:18px" id="wD">${ic("trash")}Eliminar entrenamiento</button>`}`,
+  {title:isNew?"Nuevo entrenamiento":"Entrenamiento",right:"Guardar",onRight:()=>{
+    const m=num($("#wM").value),k=num($("#wK").value);
+    if(!m&&!k){toast("Escribe la duración o las calorías");return}
+    const rec={...w,name:$("#wN").value.trim(),min:m,kcal:k};
+    const list=S.day.workouts=S.day.workouts||[];const ix=list.findIndex(x=>x.id===rec.id);
+    if(ix>=0)list[ix]=rec;else list.push(rec);
+    closeSheet();saveDay();toast("Entrenamiento guardado");
+  }});
+  $("#wT").onclick=e=>{const b=e.target.closest("button");if(!b)return;w.type=b.dataset.t;[...$("#wT").children].forEach(c=>c.classList.toggle("on",c===b))};
+  const est=$("#wE");if(est)est.onclick=()=>{
+    const m=num($("#wM").value);if(!m){toast("Escribe la duración");return}
+    const kg=S.weight||65;const met=wtypeOf(w.type)[2];
+    $("#wK").value=r0(met*kg*(m/60)*0.9);
+    $("#wEm").textContent=S.weight?"Estimación aproximada con tu peso.":"Estimación con 65 kg. Pon tu peso en Ajustes para afinarla.";
+  };
+  const del=$("#wD");if(del)del.onclick=()=>{if(del.dataset.sure){S.day.workouts=(S.day.workouts||[]).filter(x=>x.id!==w.id);closeSheet();saveDay();toast("Entrenamiento eliminado")}else{del.dataset.sure="1";del.innerHTML=ic("trash")+"Toca otra vez para confirmar"}};
+}
