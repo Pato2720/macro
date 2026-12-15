@@ -30,8 +30,8 @@ async function saveDay(){
   S.day.date=k.slice(2);S.week[k]=S.day;render();
   try{await DB.set(k,S.day)}catch(e){toast("No se pudo guardar")}
 }
-function go(tab){S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();window.scrollTo(0,0)}
-function setDate(d){S.date=startOfDay(d);loadDay()}
+function go(tab){if(tab!==S.tab)S.anim="tab";S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();window.scrollTo(0,0)}
+function setDate(d){d=startOfDay(d);if(keyOf(d)!==keyOf(S.date))S.anim=d<S.date?"fromLeft":"fromRight";S.date=d;loadDay()}
 
 /* ---------- views ---------- */
 function burnedOf(day){
@@ -47,6 +47,12 @@ function render(){
   else if(S.tab==="tendencias")v.innerHTML=viewTendencias();
   else if(S.tab==="ajustes")v.innerHTML=viewAjustes();
   else v.innerHTML=viewHoy();
+  const anim=S.anim;S.anim=null;
+  if(anim&&!REDUCE){
+    const target=anim==="tab"?v:(v.querySelector(".dz")||v);
+    target.classList.remove("a-tab","a-fromLeft","a-fromRight");void target.offsetWidth;target.classList.add("a-"+anim);
+  }
+  animateIn(v);
   bindView();
   if(S.tab==="tendencias")loadTrends();
 }
@@ -58,7 +64,7 @@ function weekStrip(){
   return `<div class="week"><button class="nav" id="wPrev" aria-label="Semana anterior">${ic("chevL")}</button>
   ${days.map(d=>{const k=keyOf(d),day=S.week[k];const t=day?dayTotals(day).kcal:0;const fut=d>today;
     const L=d.toLocaleDateString("es-MX",{weekday:"narrow"}).toUpperCase();
-    return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(30,[{frac:fut?0:t/(targetOf(day)||1),color:css("--red")}])}</button>`}).join("")}
+    return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(30,[{frac:fut?0:t/(targetOf(day)||1),color:css("--red")}],"w"+k)}</button>`}).join("")}
   <button class="nav" id="wNext" aria-label="Semana siguiente" ${canNext?"":"disabled"}>${ic("chevR")}</button></div>`;
 }
 function headDate(title,extra){
@@ -74,8 +80,8 @@ function installBanner(){
 function viewHoy(){
   const t=dayTotals(S.day),g=S.goals,burned=burnedOf(S.day),target=targetOf(S.day),left=target-t.kcal;
   const red=css("--red"),green=css("--green"),cyan=css("--cyan");
-  const rings=ringsSVG(148,[{frac:t.kcal/(target||1),color:red},{frac:t.p/(g.p||1),color:green},{frac:burned/(g.move||1),color:cyan}]);
-  const macro=(k,n,c)=>`<div class="row3"><div class="t"><b style="font-weight:600">${n}</b><span>${fmt(t[k])} / ${fmt(g[k])} g</span></div><div class="bar" style="background:color-mix(in srgb,var(${c}) 22%,transparent)"><i style="width:${Math.min(100,t[k]/(g[k]||1)*100)}%;background:var(${c})"></i></div></div>`;
+  const rings=ringsSVG(148,[{frac:t.kcal/(target||1),color:red},{frac:t.p/(g.p||1),color:green},{frac:burned/(g.move||1),color:cyan}],"main");
+  const macro=(k,n,c)=>`<div class="row3"><div class="t"><b style="font-weight:600">${n}</b><span>${cnt("m"+k,t[k])} / ${fmt(g[k])} g</span></div><div class="bar" style="background:color-mix(in srgb,var(${c}) 22%,transparent)"><i data-bar="${k}" data-to="${Math.min(100,t[k]/(g[k]||1)*100)}" style="width:${prevBar[k]??0}%;background:var(${c})"></i></div></div>`;
   const byMeal={};(S.day.entries||[]).forEach(e=>{(byMeal[e.meal]=byMeal[e.meal]||[]).push(e)});
   const any=(S.day.entries||[]).length;
   const meals=any?MEALS.filter(([k])=>byMeal[k]).map(([k,n,c])=>{
@@ -85,14 +91,14 @@ function viewHoy(){
       <div class="main"><div class="t1">${esc(e.name||"Comida")}</div><div class="t2 num">P ${r0(tt.p)} · C ${r0(tt.c)} · G ${r0(tt.f)}</div></div><div class="val">${fmt(tt.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`}).join("")
     :`<div class="card empty">${ic("camera")}<div class="t">${isToday(S.date)?"Aún no registras comidas hoy":"Sin comidas este día"}</div><div class="d">Toma una foto de tu plato y la IA calcula las calorías y los macros por ti.</div><button class="btn primary" id="emptyScan">${ic("camera")}Escanear comida</button></div>`;
   const ws=(S.day.workouts||[]);
-  return `${headDate("Resumen")}${installBanner()}${weekStrip()}
+  return `${headDate("Resumen")}${installBanner()}${weekStrip()}<div class="dz">
   <div class="card tap" id="ringCard"><div class="rings">${rings}
     <div class="legend">
-      <div><div class="k">Calorías</div><div class="v" style="color:var(--red)">${fmt(t.kcal)}/${fmt(target)}<small> KCAL</small></div></div>
-      <div><div class="k">Proteína</div><div class="v" style="color:var(--green)">${fmt(t.p)}/${fmt(g.p)}<small> G</small></div></div>
-      <div><div class="k">Activas</div><div class="v" style="color:var(--cyan)">${fmt(burned)}/${fmt(g.move)}<small> KCAL</small></div></div>
+      <div><div class="k">Calorías</div><div class="v" style="color:var(--red)">${cnt("eat",t.kcal)}/${cnt("tgt",target)}<small> KCAL</small></div></div>
+      <div><div class="k">Proteína</div><div class="v" style="color:var(--green)">${cnt("pro",t.p)}/${fmt(g.p)}<small> G</small></div></div>
+      <div><div class="k">Activas</div><div class="v" style="color:var(--cyan)">${cnt("brn",burned)}/${fmt(g.move)}<small> KCAL</small></div></div>
     </div></div>
-    <div class="remain"><span>${left>=0?"Te quedan":"Te pasaste por"}</span><b>${fmt(Math.abs(left))} kcal</b></div>
+    <div class="remain"><span>${left>=0?"Te quedan":"Te pasaste por"}</span><b>${cnt("left",Math.abs(left))} kcal</b></div>
   </div>
   <div class="card bars">${macro("p","Proteína","--green")}${macro("c","Carbohidratos","--orange")}${macro("f","Grasa","--purple")}</div>
   <div class="h2">Comidas${any?`<button class="link" id="addMeal">Agregar</button>`:""}</div>
@@ -100,7 +106,7 @@ function viewHoy(){
   <div class="h2">Actividad<button class="link" id="goAct">Ver todo</button></div>
   <button class="list icons" id="actCard" style="width:100%;text-align:left"><div class="row"><div class="badgeic" style="background:color-mix(in srgb,var(--cyan) 18%,transparent);color:var(--cyan)">${ic("flame")}</div>
     <div class="main"><div class="t1">Calorías activas</div><div class="t2">${ws.length?`${ws.length} entrenamiento${ws.length>1?"s":""}`:(ghReady()?"Apple Watch conectado":"Toca para conectar tu Apple Watch")}</div></div>
-    <div class="val" style="color:var(--cyan)">${fmt(burned)} <small>kcal</small></div>${ic("chevR","chev")}</div></button>`;
+    <div class="val" style="color:var(--cyan)">${fmt(burned)} <small>kcal</small></div>${ic("chevR","chev")}</div></button></div>`;
 }
 function dayNav(){
   return `<div class="list" style="margin-bottom:12px"><div class="row" style="justify-content:space-between">
@@ -116,10 +122,10 @@ function viewActividad(){
   const ws=(d.workouts||[]).slice().sort((a,b)=>(a.ts||0)-(b.ts||0));
   const ready=ghReady();
   const status=ready?(S.gh.error?`<span class="dot err"></span><span class="danger">${esc(S.gh.error)}</span>`:`<span class="dot on"></span>Apple Watch · revisado ${ago(S.gh.lastSync)||"ahora"}`):`<span class="dot"></span>Apple Watch sin conectar`;
-  return `${headDate("Actividad")}${dayNav()}
+  return `${headDate("Actividad")}${dayNav()}<div class="dz">
   <div class="card">
     <div class="k" style="font-size:15px;font-weight:600">Calorías activas</div>
-    <div class="bignum" style="color:var(--cyan);margin-top:4px">${fmt(active)}<small>KCAL</small></div>
+    <div class="bignum" style="color:var(--cyan);margin-top:4px">${cnt("act",active)}<small>KCAL</small></div>
     ${manual>0?`<div class="muted" style="margin-top:4px">+ ${fmt(manual)} kcal de entrenamientos capturados a mano</div>`:""}
     <div class="status" id="statusLine" style="${ready&&S.gh.error?"cursor:pointer":""}">${status}</div>
     <div class="btns">${ready?`<button class="btn gray" id="aSync">${ic("sync")}Sincronizar</button>`:`<button class="btn blue" id="aSetup">${ic("watch")}Conectar Apple Watch</button>`}<button class="btn gray" id="aManual">${ic("pencil")}Capturar</button></div>
@@ -129,11 +135,11 @@ function viewActividad(){
     <div class="main"><div class="t1">${esc(w.name||t[1])}${w.source==="salud"?`<span class="pill">${ic("watch")}Watch</span>`:""}</div><div class="t2">${fmtMin(w.min)}${w.source==="salud"?" · incluido en activas":""}</div></div>
     <div class="val" style="color:var(--green)">${fmt(w.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`
   :`<div class="card empty">${ic("correr")}<div class="t">Sin entrenamientos</div><div class="d">${ready?"Los entrenamientos de tu Apple Watch aparecen aquí solos.":"Agrégalos a mano o conecta tu Apple Watch para que aparezcan solos."}</div><button class="btn gray" id="aAdd2">${ic("plus")}Agregar entrenamiento</button></div>`}
-  ${ready?`<div class="foot">Si una automatización no corrió, puedes <button class="link" id="aForce" style="font-size:13px">pedirle los datos al iPhone</button> (abre Atajos).</div>`:""}`;
+  ${ready?`<div class="foot">Si una automatización no corrió, puedes <button class="link" id="aForce" style="font-size:13px">pedirle los datos al iPhone</button> (abre Atajos).</div>`:""}</div>`;
 }
 function viewTendencias(){
   return `<div class="head"><div><div class="eyebrow">Tus promedios</div><div class="lt">Tendencias</div></div></div>
-  <div class="seg" id="trSeg" style="margin:4px 0 14px">${[[7,"7 días"],[30,"30 días"]].map(([v,l])=>`<button class="${S.trendRange===v?"on":""}" data-v="${v}">${l}</button>`).join("")}</div>
+  ${segHTML("trSeg",[[7,"7 días"],[30,"30 días"]],S.trendRange,"margin:4px 0 14px")}
   <div id="trends"><div class="card loading"><div class="spin"></div>Calculando…</div></div>`;
 }
 async function loadTrends(){
@@ -151,12 +157,14 @@ async function loadTrends(){
     <div class="axis">${n===7?rows.map(r=>`<span>${r.d.toLocaleDateString("es-MX",{weekday:"narrow"}).toUpperCase()}</span>`).join(""):`<span>${rows[0].d.toLocaleDateString("es-MX",{day:"numeric",month:"short"})}</span><span>Hoy</span>`}</div>`;
   };
   const card=(k,label,unit,color,goal,src,sub)=>`<div class="card trend"><div class="k" style="color:${color}">${label}</div>
-    <div class="avg">${fmt(avg(k,src))}<small>${unit}</small></div><div class="sub">${sub} · meta ${fmt(goal)} ${unit}</div>${chart(k,color,goal)}</div>`;
+    <div class="avg">${cnt("tr"+k,avg(k,src))}<small>${unit}</small></div><div class="sub">${sub} · meta ${fmt(goal)} ${unit}</div>${chart(k,color,goal)}</div>`;
   const el=document.getElementById("trends");if(!el)return;
   el.innerHTML=card("kcal","Calorías consumidas","kcal",css("--red"),S.goals.kcal,null,`Promedio en ${logged.length} día${logged.length===1?"":"s"} con registros`)
    +card("p","Proteína","g",css("--green"),S.goals.p,null,"Promedio diario")
    +card("act","Calorías activas","kcal",css("--cyan"),S.goals.move,actRows,`Promedio en ${actRows.length} día${actRows.length===1?"":"s"} con actividad`)
    +`<div class="foot">La línea punteada es tu meta. Los promedios solo cuentan los días con registros.</div>`;
+  el.classList.remove("a-tab");void el.offsetWidth;if(!REDUCE)el.classList.add("a-tab");
+  animateIn(el);
 }
 function viewAjustes(){
   const g=S.goals;
@@ -205,7 +213,7 @@ function bindView(){
   on("statusLine",()=>{if(S.gh&&S.gh.error)openHealthSetup()});
   document.querySelectorAll("[data-w]").forEach(el=>el.onclick=()=>{const w=(S.day.workouts||[]).find(x=>x.id===el.dataset.w);if(w)openWorkout(JSON.parse(JSON.stringify(w)))});
   // tendencias
-  const seg=document.getElementById("trSeg");if(seg)seg.onclick=e=>{const b=e.target.closest("button");if(!b)return;S.trendRange=+b.dataset.v;render()};
+  bindSeg("trSeg",v=>{S.trendRange=+v;loadTrends()});
   // ajustes
   if(document.getElementById("gK")){
     const sum=()=>{const k=num($("#gP").value)*4+num($("#gC").value)*4+num($("#gF").value)*9;$("#gSum").textContent=`Tus macros suman ${fmt(k)} kcal.`+(Math.abs(k-num($("#gK").value))>150?" Ajusta calorías o macros para que coincidan.":"")};
@@ -232,10 +240,47 @@ function openNoNewData(prev){
 let sheetIsOpen=false;
 function sheetOpen(){return sheetIsOpen}
 function openSheet(html,nav){
-  const head=nav?`<div class="snav"><button class="l" id="snL">${nav.left||"Cancelar"}</button><div class="c">${nav.title||""}</div><button class="r" id="snR" ${nav.rightDisabled?"disabled":""}>${nav.right||""}</button></div>`:`<div class="grab"></div>`;
+  const head=nav?`<div class="grab"></div><div class="snav"><button class="l" id="snL">${nav.left||"Cancelar"}</button><div class="c">${nav.title||""}</div><button class="r" id="snR" ${nav.rightDisabled?"disabled":""}>${nav.right||""}</button></div>`:`<div class="grab"></div>`;
   $("#sheetBody").innerHTML=head+html;
   $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
 }
-function closeSheet(){$("#scrim").classList.remove("on");$("#sheet").classList.remove("on");sheetIsOpen=false;if(R&&R.abort)R.abort.abort();R=null}
+function closeSheet(){
+  const sh=$("#sheet"),sc=$("#scrim");
+  sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
+  sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;if(R&&R.abort)R.abort.abort();R=null;
+}
 $("#scrim").onclick=closeSheet;
+
+/* Drag a sheet down to close it, like iOS: from the grabber or header anywhere, from the content when it is scrolled to the top. */
+(function sheetDrag(){
+  const sh=$("#sheet"),body=$("#sheetBody"),sc=$("#scrim");
+  let y0=0,t0=0,dy=0,armed=false,dragging=false,fromHead=false,lastY=0,lastT=0,vel=0;
+  sh.addEventListener("touchstart",e=>{
+    if(!sheetIsOpen||e.touches.length>1)return;
+    const t=e.touches[0];y0=lastY=t.clientY;t0=lastT=performance.now();dy=0;vel=0;dragging=false;
+    fromHead=!!e.target.closest(".grab,.snav,h3");
+    armed=fromHead||body.scrollTop<=0;
+  },{passive:true});
+  sh.addEventListener("touchmove",e=>{
+    if(!armed)return;
+    const t=e.touches[0];dy=t.clientY-y0;
+    const now=performance.now();vel=(t.clientY-lastY)/Math.max(1,now-lastT);lastY=t.clientY;lastT=now;
+    if(!dragging){
+      if(dy>8&&(fromHead||body.scrollTop<=0)){dragging=true;sh.style.transition="none";sc.style.transition="none";if(document.activeElement)document.activeElement.blur()}
+      else if(dy<-4){armed=false;return}
+      else return;
+    }
+    e.preventDefault();
+    const d=Math.max(0,dy),h=sh.offsetHeight||1;
+    sh.style.transform=`translateY(${d}px)`;sc.style.opacity=String(Math.max(0,1-d/h));
+  },{passive:false});
+  const end=()=>{
+    if(!dragging){armed=false;return}
+    dragging=false;armed=false;
+    const h=sh.offsetHeight||1;
+    if(dy>h*0.28||vel>0.55){closeSheet()}
+    else{sh.style.transition="";sc.style.transition="";sh.style.transform="";sc.style.opacity=""}
+  };
+  sh.addEventListener("touchend",end);sh.addEventListener("touchcancel",end);
+})();

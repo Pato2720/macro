@@ -72,21 +72,58 @@ function dayLabel(d,long){
   if(keyOf(d)===keyOf(addDays(new Date(),-1)))return "Ayer";
   return d.toLocaleDateString("es-MX",long?{weekday:"long",day:"numeric",month:"long"}:{weekday:"short",day:"numeric",month:"short"});
 }
-function ringArc(cx,r,frac,color,w){
+function ringArc(cx,r,frac,color,w,key){
   const C=2*Math.PI*r,f=Math.max(0,frac);
   const track=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-opacity=".22" stroke-width="${w}"/>`;
-  if(f<=0.001)return track;
-  const main=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C*Math.min(f,1)} ${C}" transform="rotate(-90 ${cx} ${cx})"/>`;
-  let over="";
-  if(f>1){const o=Math.min(f-1,1);over=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C*o} ${C}" transform="rotate(${-90+360*o-2} ${cx} ${cx})" style="filter:blur(2px)"/><circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C*o} ${C}" transform="rotate(-90 ${cx} ${cx})"/>`}
-  return track+main+over;
+  // arcs start empty and are filled by animateIn(), from the value they showed last time
+  const arc=(len,k,extra)=>`<circle data-arc="${k}" data-to="${len} ${C}" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" style="stroke-dasharray:${len<=0.01?0:len} ${C}" transform="rotate(-90 ${cx} ${cx})" ${extra||""}/>`;
+  let out=track+arc(f<=0.001?0:C*Math.min(f,1),key);
+  if(f>1){const o=Math.min(f-1,1);out+=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C*o} ${C}" transform="rotate(${-90+360*o-2} ${cx} ${cx})" style="filter:blur(2px)"/>`+arc(C*o,key+"o")}
+  return out;
 }
-function ringsSVG(size,rings){
+function ringsSVG(size,rings,key){
   const w=size*0.115,gap=size*0.018,cx=size/2;let r=cx-w/2,out="";
-  rings.forEach(g=>{out+=ringArc(cx,r,g.frac,g.color,w);r-=w+gap});
+  rings.forEach((g,i)=>{out+=ringArc(cx,r,g.frac,g.color,w,(key||"r")+i);r-=w+gap});
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${out}</svg>`;
 }
 function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+
+/* ---------- motion ---------- */
+const REDUCE=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const prevArc={},prevNum={},prevBar={};
+const raf2=fn=>requestAnimationFrame(()=>requestAnimationFrame(fn));
+function cnt(k,v){v=r0(v);return `<span data-cnt="${k}" data-v="${v}">${fmt(prevNum[k]??v)}</span>`}
+function animateNum(el,from,to,dur){
+  if(REDUCE||from===to){el.textContent=fmt(to);return}
+  dur=dur||700;const t0=performance.now();el.textContent=fmt(from);
+  const step=t=>{const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);el.textContent=fmt(from+(to-from)*e);if(p<1&&el.isConnected)requestAnimationFrame(step)};
+  requestAnimationFrame(step);
+}
+/* Runs after every render: numbers count from their previous value, rings and bars fill from where they were. */
+function animateIn(root){
+  root.querySelectorAll("[data-arc]").forEach(c=>{
+    const k=c.dataset.arc,to=c.dataset.to,C=to.split(" ")[1],from=prevArc[k]||("0 "+C);prevArc[k]=to;
+    if(REDUCE||from===to){c.style.strokeDasharray=to;return}
+    c.style.transition="none";c.style.strokeDasharray=from;
+    raf2(()=>{c.style.transition="";c.style.strokeDasharray=to});
+  });
+  root.querySelectorAll("[data-bar]").forEach(i=>{
+    const k=i.dataset.bar,to=+i.dataset.to,from=prevBar[k]??0;prevBar[k]=to;
+    if(REDUCE||from===to){i.style.width=to+"%";return}
+    i.style.transition="none";i.style.width=from+"%";
+    raf2(()=>{i.style.transition="";i.style.width=to+"%"});
+  });
+  root.querySelectorAll("[data-cnt]").forEach(el=>{const k=el.dataset.cnt,to=+el.dataset.v,from=prevNum[k]??0;prevNum[k]=to;animateNum(el,from,to)});
+}
+function segHTML(id,opts,sel,style){
+  const ix=Math.max(0,opts.findIndex(o=>String(o[0])===String(sel)));
+  return `<div class="seg" id="${id}" style="--n:${opts.length};${style||""}"><i class="ind" style="transform:translateX(${ix*100}%)"></i>${opts.map(([v,l])=>`<button class="${String(v)===String(sel)?"on":""}" data-v="${v}">${l}</button>`).join("")}</div>`;
+}
+function bindSeg(id,cb){
+  const el=document.getElementById(id);if(!el)return;
+  el.onclick=e=>{const b=e.target.closest("button");if(!b)return;const bs=[...el.querySelectorAll("button")],ix=bs.indexOf(b);
+    bs.forEach(x=>x.classList.toggle("on",x===b));el.querySelector(".ind").style.transform=`translateX(${ix*100}%)`;cb(b.dataset.v)};
+}
 
 /* ---------- no zoom: pinch or focusing a field (double tap is handled by touch-action) ---------- */
 ["gesturestart","gesturechange","gestureend"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));

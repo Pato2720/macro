@@ -48,30 +48,34 @@ function renderReview(){
   ${R.error?`<div class="note danger">${esc(R.error)}</div>`:""}
   ${!R.loading&&R.note?`<div class="note">${esc(R.note)}${confTxt?` · ${confTxt}`:""}</div>`:""}
   <input class="field" id="rName" placeholder="Nombre del platillo" value="${esc(R.name)}">
-  <div class="seg" id="rMeal" style="margin:10px 0 4px">${MEALS.map(([k,n])=>`<button class="${R.meal===k?"on":""}" data-k="${k}">${n}</button>`).join("")}</div>
+  ${segHTML("rMeal",MEALS.map(([k,n])=>[k,n]),R.meal,"margin:10px 0 4px")}
   ${S.apiKey&&(R.b64||R.items.length)&&!R.loading?`<div class="sec">Corregir con IA</div><div class="refine"><input class="field" id="rHint" placeholder="Ej. eran 3 tortillas, sin aceite"><button id="rRedo">Aplicar</button></div>`:""}
   ${R.items.length||!R.loading?`<div class="sec">Alimentos</div>`:""}
   <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><input data-f="nombre" value="${esc(i.nombre)}" placeholder="Alimento"><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
-    ${i.porcion||i.gramos?`<div class="por">${esc(i.porcion)}${i.gramos?` · ~${r0(i.gramos)} g`:""}</div>`:""}
+    ${i.porcion||i.gramos?`<div class="por">${esc(i.porcion)}${i.gramos&&!new RegExp("\\b"+r0(i.gramos)+"\\s*g").test(i.porcion||"")?`${i.porcion?" · ":""}~${r0(i.gramos)} g`:""}</div>`:""}
     <div class="nums">${[["kcal","Kcal","--red"],["p","Prot","--green"],["c","Carb","--orange"],["f","Grasa","--purple"]].map(([f,l,c])=>`<label style="color:var(${c})">${l}<input inputmode="decimal" data-f="${f}" value="${i[f]||""}"></label>`).join("")}</div></div>`).join("")}</div>
   ${R.loading?"":`<button class="addrow" id="rAdd">${ic("plus")}Agregar alimento</button>`}
   <div class="sec">Porción que comiste</div>
-  <div class="seg" id="rMult">${[[.5,"½"],[1,"Completa"],[1.5,"1½"],[2,"Doble"]].map(([v,l])=>`<button class="${R.mult===v?"on":""}" data-v="${v}">${l}</button>`).join("")}</div>
+  ${segHTML("rMult",[[.5,"½"],[1,"Completa"],[1.5,"1½"],[2,"Doble"]],R.mult)}
   <div class="totals" id="rTot" style="margin-top:12px"></div>
   ${R.editing?`<button class="btn gray danger" style="margin-top:18px" id="rDel">${ic("trash")}Eliminar registro</button>`:""}`;
   openSheet(html,{title:R.editing?"Editar comida":"Revisa tu comida",right:R.editing?"Guardar":"Registrar",rightDisabled:R.loading||!R.items.length,onRight:saveReview});
   $("#sheetBody").scrollTop=scroll;
   updTotals();
   $("#rName").oninput=e=>{R.name=e.target.value;R.nameTouched=true};
-  $("#rMeal").onclick=e=>{const b=e.target.closest("button");if(!b)return;R.meal=b.dataset.k;[...$("#rMeal").children].forEach(c=>c.classList.toggle("on",c===b))};
-  $("#rMult").onclick=e=>{const b=e.target.closest("button");if(!b)return;R.mult=+b.dataset.v;[...$("#rMult").children].forEach(c=>c.classList.toggle("on",c===b));updTotals()};
+  bindSeg("rMeal",v=>{R.meal=v});
+  bindSeg("rMult",v=>{R.mult=+v;updTotals()});
   $("#rItems").oninput=e=>{const el=e.target,card=el.closest(".item");if(!card)return;R.items[+card.dataset.ix][el.dataset.f]=el.value;updTotals();$("#snR").disabled=!R.items.length};
   $("#rItems").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;R.items.splice(+b.dataset.del,1);renderReview()};
   const add=$("#rAdd");if(add)add.onclick=()=>{R.items.push(blankItem());renderReview();const ins=document.querySelectorAll('#rItems [data-f="nombre"]');if(ins.length)ins[ins.length-1].focus()};
   const redo=$("#rRedo");if(redo)redo.onclick=()=>{const h=$("#rHint").value.trim();if(!h&&!R.b64){toast("Escribe qué corregir");return}analyze(R.b64?"photo":"text",h)};
   const del=$("#rDel");if(del)del.onclick=()=>{if(del.dataset.sure){S.day.entries=S.day.entries.filter(x=>x.id!==R.id);closeSheet();saveDay();toast("Registro eliminado")}else{del.dataset.sure="1";del.innerHTML=ic("trash")+"Toca otra vez para confirmar"}};
 }
-function updTotals(){const t=totalsOf(R.items,R.mult);const el=$("#rTot");if(el)el.innerHTML=`<div><b style="color:var(--red)">${fmt(t.kcal)}</b><span>kcal</span></div><div><b style="color:var(--green)">${fmt(t.p)}</b><span>prot</span></div><div><b style="color:var(--orange)">${fmt(t.c)}</b><span>carb</span></div><div><b style="color:var(--purple)">${fmt(t.f)}</b><span>grasa</span></div>`}
+function updTotals(){
+  const t=totalsOf(R.items,R.mult);const el=$("#rTot");if(!el)return;
+  if(!el.firstChild)el.innerHTML=[["kcal","--red","kcal"],["p","--green","prot"],["c","--orange","carb"],["f","--purple","grasa"]].map(([k,c,l])=>`<div><b data-k="${k}" style="color:var(${c})">0</b><span>${l}</span></div>`).join("");
+  el.querySelectorAll("b[data-k]").forEach(b=>{const to=r0(t[b.dataset.k]),from=+(b.dataset.v||0);b.dataset.v=to;animateNum(b,from,to,350)});
+}
 function saveReview(){
   const items=R.items.filter(i=>String(i.nombre).trim()||num(i.kcal)).map(i=>({nombre:String(i.nombre).trim()||"Alimento",porcion:i.porcion||"",gramos:num(i.gramos),kcal:num(i.kcal),p:num(i.p),c:num(i.c),f:num(i.f)}));
   if(!items.length){toast("Agrega al menos un alimento");return}

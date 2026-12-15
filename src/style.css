@@ -47,8 +47,9 @@ main{max-width:560px;margin:0 auto;padding:0 16px}
 .tap:active{transform:scale(.98);opacity:.85}
 .rings{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
 .legend .k{font-size:15px;font-weight:600}
-.legend .v{font-family:var(--round);font-size:24px;font-weight:600;line-height:1.1;letter-spacing:0;margin-bottom:10px}
-.legend .v small{font-size:15px;font-weight:600;opacity:.95}
+.legend{min-width:0}
+.legend .v{font-family:var(--round);font-size:clamp(17px,5.2vw,24px);font-weight:600;line-height:1.1;letter-spacing:0;margin-bottom:10px;white-space:nowrap}
+.legend .v small{font-size:.6em;font-weight:600;opacity:.95}
 .legend>div:last-child .v{margin-bottom:0}
 .remain{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:.5px solid var(--sep);font-size:15px;color:var(--sec)}
 .remain b{font-family:var(--round);font-size:20px;color:var(--text);font-weight:600}
@@ -124,9 +125,10 @@ button.row:active,a.row:active{background:var(--card2)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--ter);flex:none}
 .dot.on{background:var(--mint)}
 .dot.err{background:var(--danger)}
-.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px}
-.seg button{flex:1;height:32px;border-radius:7px;font-size:14px;font-weight:600;color:var(--text)}
-.seg button.on{background:#636366;box-shadow:0 3px 8px rgba(0,0,0,.12)}
+.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;position:relative}
+.seg .ind{position:absolute;top:2px;bottom:2px;left:2px;width:calc((100% - 4px)/var(--n));border-radius:7px;background:#636366;box-shadow:0 3px 8px rgba(0,0,0,.18);transition:transform .32s cubic-bezier(.3,.85,.3,1)}
+.seg button{flex:1;height:32px;border-radius:7px;font-size:14px;font-weight:600;color:var(--text);position:relative;z-index:1;transition:opacity .2s}
+.seg button:not(.on){opacity:.85}
 
 /* trends */
 .trend .k{font-size:15px;font-weight:600}
@@ -222,3 +224,32 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .item .btn.ghost,.item .field,.item .note,.item code{background:var(--card)}
 .item .btn.primary{background:var(--blue)}
 .item>b{font-size:17px}
+
+/* ---------- motion ---------- */
+circle[data-arc]{transition:stroke-dasharray 1s cubic-bezier(.22,.9,.25,1)}
+.bar i{transition:width .9s cubic-bezier(.22,.9,.25,1)}
+@keyframes aTab{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes aFromLeft{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+@keyframes aFromRight{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+.a-tab{animation:aTab .38s cubic-bezier(.2,.8,.2,1) both}
+.a-fromLeft{animation:aFromLeft .34s cubic-bezier(.2,.8,.2,1) both}
+.a-fromRight{animation:aFromRight .34s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pop{0%{transform:scale(.8)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.tab.on .ic{animation:pop .38s cubic-bezier(.3,1.4,.5,1)}
+.tab{transition:color .2s,transform .15s}
+.tab:active{transform:scale(.92)}
+.btn,.chip,.ghost-icon,.link,.addrow,.types button,.wd,.week .nav{transition:transform .15s,opacity .15s,background .2s,box-shadow .2s}
+.btn:active,.chip:active,.ghost-icon:active,.addrow:active,.types button:active,.wd:active{transform:scale(.96)}
+.link:active{opacity:.5}
+button.row,.action-list button{transition:background .15s}
+.wd .l{transition:background .25s,color .25s}
+.sheet{transition:transform .42s cubic-bezier(.2,.9,.22,1)}
+.sheet .grab{cursor:grab}
+.sheet.on .sheet-in>*{animation:sheetIn .35s cubic-bezier(.2,.8,.2,1) both}
+@keyframes sheetIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.toast{transition:opacity .25s,transform .45s cubic-bezier(.2,1.35,.3,1)}
+.item{animation:sheetIn .3s cubic-bezier(.2,.8,.2,1) both}
+.empty .ic{animation:pop .5s cubic-bezier(.3,1.4,.5,1) both}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
