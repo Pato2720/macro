@@ -119,6 +119,24 @@ h2 span{letter-spacing:0;text-transform:none;font-weight:500}
 .grid2 label{font-size:13px;color:var(--muted)}
 .grid2 .field{margin-top:4px}
 textarea.field{height:96px;padding:10px 12px;resize:none;font:inherit;font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);text-align:center}
+.stats b{display:block;font-size:17px}
+.stats span{font-size:12px;color:var(--muted)}
+.actcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:8px}
+.actrow{display:flex;align-items:center;gap:12px}
+.actrow .flame{width:44px;height:44px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:22px;flex:none}
+.actrow .big2{font-family:"DM Serif Display",serif;font-size:28px;line-height:1}
+.actrow .sub{font-size:13px;color:var(--muted);margin-top:3px}
+.actbtns{display:flex;gap:8px;margin-top:12px}
+.actbtns button{flex:1;height:42px;border-radius:12px;background:var(--soft);font-weight:600;font-size:14px}
+.actbtns button.main{background:var(--ink);color:var(--bg)}
+.badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;background:var(--soft);color:var(--muted);margin-left:6px;vertical-align:1px}
+details.guide{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
+details.guide summary{font-weight:600;cursor:pointer}
+details.guide ol{padding-left:20px;line-height:1.55;font-size:14px;margin:10px 0 4px}
+details.guide code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13px}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 12px}
+.switch input{width:22px;height:22px;accent-color:var(--accent)}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.25s;z-index:20;pointer-events:none;max-width:86vw;text-align:center}
 .toast.on{opacity:1;transform:translateX(-50%)}
 
@@ -157,10 +175,12 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
       </div>
       <div id="macroBars"></div>
     </div>
+    <div class="stats" id="stats"></div>
     <div class="week" id="week"></div>
   </div>
 
   <div id="meals"></div>
+  <div id="activity"></div>
 </div>
 
 <div class="dock"><div class="in">
@@ -186,7 +206,7 @@ const $=s=>document.querySelector(s);
 const MEALS=[["desayuno","Desayuno","🍳"],["comida","Comida","🍲"],["cena","Cena","🌮"],["colacion","Colación","🍎"]];
 const DEFAULT_GOALS={kcal:2000,p:120,c:220,f:65};
 const API="https://generativelanguage.googleapis.com/v1beta";
-const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:""};
+const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:true,weight:0};
 
 function startOfDay(d){const x=new Date(d);x.setHours(0,0,0,0);return x}
 function keyOf(d){return "d-"+d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -232,12 +252,12 @@ async function boot(){
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||""}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight)}
   await loadDay();
   installHint();
   if(!S.apiKey)setTimeout(()=>openSettings(true),400);
 }
-function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model})}
+function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight})}
 async function loadDay(){
   const k=keyOf(S.date);
   const d=await DB.get(k);
@@ -264,14 +284,16 @@ function render(){
   const lbl=isToday(S.date)?"Hoy":(keyOf(S.date)===keyOf(addDays(new Date(),-1))?"Ayer":S.date.toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"short"}));
   $("#dateLabel").textContent=lbl;
   $("#nextDay").disabled=isToday(S.date);
-  const t=dayTotals(S.day),g=S.goals,left=g.kcal-t.kcal;
+  const t=dayTotals(S.day),g=S.goals,burned=burnedOf(S.day),target=g.kcal+(S.addBurn?burned:0),left=target-t.kcal;
   $("#kcalLeft").textContent=r0(Math.abs(left)).toLocaleString("es-MX");
   $("#kcalLbl").textContent=left>=0?"kcal restantes":"kcal de más";
-  const C=2*Math.PI*56,frac=Math.min(t.kcal/(g.kcal||1),1);
+  const C=2*Math.PI*56,frac=Math.min(t.kcal/(target||1),1);
   const arc=$("#ringArc");arc.setAttribute("stroke-dasharray",(C*frac)+" "+C);arc.setAttribute("stroke",left<0?"var(--warn)":"var(--kcal)");
   const M=[["p","Proteína","--p"],["c","Carbohidratos","--c"],["f","Grasa","--f"]];
   $("#macroBars").innerHTML=M.map(([k,n,v])=>`<div class="macro"><div class="top"><b>${n}</b><span>${r0(t[k])} / ${r0(g[k])} g</span></div><div class="bar"><i style="width:${Math.min(100,t[k]/(g[k]||1)*100)}%;background:var(${v})"></i></div></div>`).join("");
+  $("#stats").innerHTML=`<div><b>${r0(t.kcal).toLocaleString("es-MX")}</b><span>consumidas</span></div><div><b style="color:var(--p)">${r0(burned).toLocaleString("es-MX")}</b><span>quemadas</span></div><div><b>${r0(t.kcal-burned).toLocaleString("es-MX")}</b><span>neto</span></div>`;
   renderWeek();
+  renderActivity();
   const byMeal={};(S.day.entries||[]).forEach(e=>{(byMeal[e.meal]=byMeal[e.meal]||[]).push(e)});
   $("#meals").innerHTML=MEALS.map(([k,n,em])=>{
     const list=(byMeal[k]||[]).sort((a,b)=>a.ts-b.ts);
@@ -473,6 +495,9 @@ function openSettings(firstRun){
   </div>
   <div class="muted" id="gSum" style="margin:2px 2px 8px"></div>
   <button class="linkbtn" id="gCalc">Ajustar calorías a partir de los macros</button>
+  <label class="switch"><span>Sumar las calorías quemadas a tu meta del día<br><span class="muted">Si quemas 400, ese día puedes comer 400 más.</span></span><input type="checkbox" id="gBurn" ${S.addBurn?"checked":""}></label>
+  <label class="muted">Tu peso (kg), para estimar entrenamientos manuales</label>
+  <input class="field" inputmode="decimal" id="gW" value="${S.weight||""}" placeholder="Ej. 62" style="margin-top:4px">
   <div class="rowbtns"><button class="btn ghost" id="gCancel">Cerrar</button><button class="btn primary" id="gSave">Guardar</button></div>
   <hr>
   <div style="font-weight:600;margin-bottom:4px">Respaldo</div>
@@ -496,6 +521,7 @@ function openSettings(firstRun){
     const key=$("#kKey").value.trim();
     if(key!==S.apiKey){S.apiKey=key;S.model=""}
     S.goals={kcal:num($("#gK").value)||DEFAULT_GOALS.kcal,p:num($("#gP").value),c:num($("#gC").value),f:num($("#gF").value)};
+    S.addBurn=$("#gBurn").checked;S.weight=num($("#gW").value);
     await saveSettings();closeSheet();render();toast("Ajustes guardados");
   };
   $("#bExport").onclick=exportBackup;
@@ -517,15 +543,157 @@ $("#importFile").onchange=async e=>{
     if(!data||data.app!=="macros"||!data.days)throw 0;
     let n=0;
     for(const [k,v] of Object.entries(data.days)){
-      if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v||!Array.isArray(v.entries))continue;
-      const cur=await DB.get(k);const ids=new Set((cur&&cur.entries||[]).map(x=>x.id));
-      const merged={...(cur||{}),entries:[...(cur&&cur.entries||[]),...v.entries.filter(x=>!ids.has(x.id))]};
+      if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v)continue;
+      const cur=await DB.get(k)||{};const ids=new Set((cur.entries||[]).map(x=>x.id));const wids=new Set((cur.workouts||[]).map(x=>x.id));
+      const merged={...v,...cur,entries:[...(cur.entries||[]),...(v.entries||[]).filter(x=>!ids.has(x.id))],workouts:[...(cur.workouts||[]),...(v.workouts||[]).filter(x=>!wids.has(x.id))]};
+      if(!cur.burn&&v.burn)merged.burn=v.burn;
       await DB.set(k,merged);n++;
     }
     if(data.goals){S.goals={...DEFAULT_GOALS,...data.goals};await saveSettings()}
     S.week={};closeSheet();await loadDay();toast(`Respaldo importado (${n} días)`);
   }catch(err){toast("Ese archivo no es un respaldo de Macros")}
 };
+
+/* ---------- activity ---------- */
+const WTYPES=[["caminar","Caminar","🚶",3.5],["correr","Correr","🏃",9],["bici","Bicicleta","🚴",7],["fuerza","Fuerza","🏋️",5],["hiit","HIIT","🔥",8],["yoga","Yoga","🧘",2.8],["pilates","Pilates","🤸",3.5],["natacion","Natación","🏊",7],["baile","Baile","💃",5.5],["eliptica","Elíptica","⚙️",5],["otro","Otro","⭐",4]];
+function wtypeOf(id){return WTYPES.find(w=>w[0]===id)||WTYPES[WTYPES.length-1]}
+function guessType(name){const n=String(name).toLowerCase();
+  if(/camin|walk|senderismo|hik/.test(n))return "caminar";if(/corr|carrera|run|trote/.test(n))return "correr";if(/bici|cicl|cycl|spinning/.test(n))return "bici";
+  if(/fuerza|strength|pesas|funcional/.test(n))return "fuerza";if(/hiit|interval|cross/.test(n))return "hiit";if(/yoga/.test(n))return "yoga";
+  if(/pilates/.test(n))return "pilates";if(/nata|swim/.test(n))return "natacion";if(/baile|danc|zumba/.test(n))return "baile";if(/el[ií]ptic|ellip/.test(n))return "eliptica";return "otro"}
+function burnedOf(day){
+  const active=day&&day.burn?num(day.burn.active):0;
+  const manual=(day&&day.workouts||[]).filter(w=>w.source!=="salud").reduce((a,w)=>a+num(w.kcal),0);
+  return active+manual;
+}
+function fmtMin(m){m=r0(m);return m>=60?Math.floor(m/60)+" h "+(m%60?m%60+" min":""):m+" min"}
+function renderActivity(){
+  const d=S.day,b=d.burn,active=b?num(b.active):0;
+  const ws=(d.workouts||[]).slice().sort((a,b)=>(a.ts||0)-(b.ts||0));
+  const when=b&&b.at?new Date(b.at).toLocaleTimeString("es-MX",{hour:"numeric",minute:"2-digit"}):"";
+  $("#activity").innerHTML=`<h2>Actividad<span>${r0(burnedOf(d)).toLocaleString("es-MX")} kcal quemadas</span></h2>
+  <div class="actcard"><div class="actrow"><div class="flame">🔥</div><div style="flex:1"><div class="big2">${r0(active).toLocaleString("es-MX")}</div>
+  <div class="sub">kcal activas${b?(b.source==="salud"?` · Apple Salud, ${when}`:" · capturadas a mano"):" · sin sincronizar"}</div></div></div>
+  <div class="actbtns"><button class="main" id="aSync">Sincronizar con Salud</button><button id="aManual">Capturar</button></div></div>
+  ${ws.map(w=>{const t=wtypeOf(w.type);return `<button class="entry" data-w="${esc(w.id)}"><div class="thumb">${t[2]}</div><div class="meta"><div class="name">${esc(w.name||t[1])}${w.source==="salud"?'<span class="badge">⌚ Watch</span>':""}</div><div class="mac">${fmtMin(w.min)}${w.source==="salud"?" · ya incluido en activas":""}</div></div><div class="kc">${r0(w.kcal)} kcal</div></button>`}).join("")}
+  <button class="linkbtn" id="aAdd" style="margin:2px 4px">+ Agregar entrenamiento</button>`;
+  $("#aSync").onclick=openHealthSync;
+  $("#aManual").onclick=openActiveManual;
+  $("#aAdd").onclick=()=>openWorkout(null);
+  document.querySelectorAll("[data-w]").forEach(el=>el.onclick=()=>{const w=(S.day.workouts||[]).find(x=>x.id===el.dataset.w);if(w)openWorkout(JSON.parse(JSON.stringify(w)))});
+}
+function openActiveManual(){
+  const cur=S.day.burn?num(S.day.burn.active):"";
+  openSheet(`<h3>Calorías activas</h3>
+  <div class="muted" style="margin-bottom:10px">Escribe las calorías activas del día (el anillo rojo de Moverse en Fitness). Si sincronizas con Salud, este número se reemplaza.</div>
+  <input class="field" inputmode="numeric" id="mA" value="${cur}" placeholder="Ej. 450">
+  <div class="rowbtns"><button class="btn ghost" id="mC">Cancelar</button><button class="btn primary" id="mS">Guardar</button></div>`);
+  $("#mC").onclick=closeSheet;
+  $("#mS").onclick=()=>{const v=num($("#mA").value);S.day.burn=v?{active:v,source:"manual",at:Date.now()}:null;closeSheet();saveDay();toast("Calorías activas guardadas")};
+}
+function openWorkout(w){
+  const isNew=!w;
+  w=w||{id:uid(),ts:Date.now(),type:"caminar",name:"",min:"",kcal:"",source:"manual"};
+  const fromWatch=w.source==="salud";
+  openSheet(`<h3>${isNew?"Nuevo entrenamiento":"Entrenamiento"}</h3>
+  ${fromWatch?`<div class="note">Viene de tu Apple Watch. Sus calorías ya están dentro de las activas del día, por eso no se suman dos veces.</div>`:""}
+  <div class="chips" id="wT">${WTYPES.map(t=>`<button class="chip ${w.type===t[0]?"on":""}" data-t="${t[0]}">${t[2]} ${t[1]}</button>`).join("")}</div>
+  <input class="field" id="wN" placeholder="Nombre opcional, ej. Clase de spinning" value="${esc(w.name)}">
+  <div class="grid2"><label>Duración (min)<input class="field" inputmode="numeric" id="wM" value="${w.min||""}"></label><label>Calorías (kcal)<input class="field" inputmode="numeric" id="wK" value="${w.kcal?r0(w.kcal):""}"></label></div>
+  ${fromWatch?"":`<button class="linkbtn" id="wE">Estimar calorías por tipo y duración</button><div class="muted" id="wEm" style="margin:0 2px 6px"></div>`}
+  <div class="rowbtns"><button class="btn ghost" id="wC">Cancelar</button><button class="btn primary" id="wS">Guardar</button></div>
+  ${isNew?"":`<div style="text-align:center;margin-top:14px"><button class="linkbtn danger" id="wD">Eliminar entrenamiento</button></div>`}`);
+  $("#wT").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;w.type=b.dataset.t;[...$("#wT").children].forEach(c=>c.classList.toggle("on",c===b))};
+  const est=$("#wE");if(est)est.onclick=()=>{
+    const m=num($("#wM").value);if(!m){toast("Escribe la duración");return}
+    const kg=S.weight||65;const met=wtypeOf(w.type)[3];
+    $("#wK").value=r0(met*kg*(m/60)*0.9);
+    $("#wEm").textContent=S.weight?"Estimación aproximada con tu peso.":"Estimación con 65 kg. Pon tu peso en Ajustes para afinarla.";
+  };
+  $("#wC").onclick=closeSheet;
+  $("#wS").onclick=()=>{
+    const m=num($("#wM").value),k=num($("#wK").value);
+    if(!m&&!k){toast("Escribe la duración o las calorías");return}
+    const rec={...w,name:$("#wN").value.trim(),min:m,kcal:k};
+    const list=S.day.workouts=S.day.workouts||[];const ix=list.findIndex(x=>x.id===rec.id);
+    if(ix>=0)list[ix]=rec;else list.push(rec);
+    closeSheet();saveDay();toast("Entrenamiento guardado");
+  };
+  const del=$("#wD");if(del)del.onclick=()=>{if(del.dataset.sure){S.day.workouts=(S.day.workouts||[]).filter(x=>x.id!==w.id);closeSheet();saveDay();toast("Entrenamiento eliminado")}else{del.dataset.sure="1";del.textContent="Toca otra vez para confirmar"}};
+}
+
+/* ---------- Apple Salud via Shortcuts + clipboard ---------- */
+const SHORTCUT="Macros Salud";
+function parseNum(v){
+  let s=String(v||"").replace(/[^\d.,-]/g,"");
+  if(s.includes(",")&&s.includes("."))s=s.replace(/,/g,"");
+  else if(/^\d{1,3}(,\d{3})+$/.test(s))s=s.replace(/,/g,"");
+  else s=s.replace(",",".");
+  const n=parseFloat(s);return isFinite(n)?n:0;
+}
+function parseDuration(v){
+  const s=String(v||"").trim().toLowerCase();
+  const hms=s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
+  if(hms)return hms[3]!==undefined?(+hms[1])*60+(+hms[2])+(+hms[3])/60:(+hms[1])+(+hms[2])/60;
+  let total=0,hit=false;
+  const re=/([\d.,]+)\s*(h|hr|hora|horas|hours?|min|mins|minutos?|minutes?|s|seg|segundos?|sec|seconds?)\b/g;let m;
+  while((m=re.exec(s))){hit=true;const n=parseNum(m[1]),u=m[2];total+=/^h/.test(u)?n*60:/^m/.test(u)?n:n/60}
+  if(hit)return total;
+  const n=parseNum(s);return n>600?n/60:n;
+}
+function parseSalud(txt){
+  if(!/MACROS-SALUD/i.test(txt||""))return null;
+  const out={active:null,workouts:[]};
+  String(txt).split(/\r?\n/).forEach(line=>{
+    const l=line.trim();
+    const a=l.match(/^activ[ao]s?\s*[=:]\s*(.+)$/i);if(a){out.active=(out.active||0)+parseNum(a[1]);return}
+    const w=l.match(/^entreno\s*[=:]\s*(.+)$/i);
+    if(w){const [name,dur,kcal]=w[1].split("|").map(x=>x.trim());const min=parseDuration(dur),k=parseNum(kcal);
+      if(name||min||k)out.workouts.push({name:name||"Entrenamiento",min:Math.round(min),kcal:Math.round(k)})}
+  });
+  return out;
+}
+function applySalud(data){
+  const target=startOfDay(new Date());
+  const go=async()=>{
+    if(keyOf(S.date)!==keyOf(target)){S.date=target;await loadDay()}
+    if(data.active!==null)S.day.burn={active:Math.round(data.active),source:"salud",at:Date.now()};
+    const keep=(S.day.workouts||[]).filter(w=>w.source!=="salud");
+    S.day.workouts=keep.concat(data.workouts.map((w,i)=>({id:"s"+i+"-"+uid(),ts:Date.now()+i,type:guessType(w.name),name:w.name,min:w.min,kcal:w.kcal,source:"salud"})));
+    closeSheet();await saveDay();
+    toast(`Salud sincronizado: ${r0(data.active||0)} kcal activas, ${data.workouts.length} entrenamiento${data.workouts.length===1?"":"s"}`);
+  };
+  go();
+}
+function openHealthSync(){
+  openSheet(`<h3>Sincronizar con Salud</h3>
+  <div class="muted" style="margin-bottom:12px">El atajo lee tus calorías activas y los entrenamientos de hoy de tu Apple Watch y los copia. Luego regresas aquí y los pegas.</div>
+  <a class="btn primary" style="text-decoration:none;margin-bottom:10px" href="shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}">1 · Ejecutar atajo</a>
+  <button class="btn ghost" style="width:100%" id="hPaste">2 · Pegar datos de Salud</button>
+  <div class="muted" style="margin:12px 2px 6px">Si el botón de pegar no funciona, mantén presionado el cuadro y elige Pegar:</div>
+  <textarea class="field" id="hText" placeholder="MACROS-SALUD…" style="height:80px"></textarea>
+  <button class="linkbtn" id="hUse">Usar lo pegado</button>
+  <details class="guide"><summary>Cómo crear el atajo (solo una vez)</summary>
+  <ol>
+    <li>Abre la app <b>Atajos</b>, toca <b>+</b> y nómbralo exactamente <code>${SHORTCUT}</code>.</li>
+    <li>Agrega <b>Buscar muestras de salud</b>: Tipo <b>Energía activa</b>, Fecha de inicio <b>es hoy</b>, Agrupar por <b>Día</b>.</li>
+    <li>Agrega <b>Calcular estadísticas</b> → <b>Suma</b> de las muestras de salud.</li>
+    <li>Agrega <b>Buscar muestras de salud</b> otra vez: Tipo <b>Entrenamientos</b>, Fecha de inicio <b>es hoy</b>.</li>
+    <li>Agrega <b>Repetir con cada elemento</b> (de esos entrenamientos) y adentro un <b>Texto</b> con:<br><code>entreno=</code>[Elemento: Tipo de entrenamiento]<code>|</code>[Elemento: Duración]<code>|</code>[Elemento: Energía activa]<br>Para elegir cada dato toca la variable <i>Elemento de repetición</i> y cambia la propiedad.</li>
+    <li>Después del repetir agrega <b>Combinar texto</b> con <b>Nueva línea</b>.</li>
+    <li>Agrega un <b>Texto</b> final con tres líneas:<br><code>MACROS-SALUD</code><br><code>activa=</code>[Estadísticas]<br>[Texto combinado]</li>
+    <li>Agrega <b>Copiar al portapapeles</b> y, si quieres, <b>Mostrar notificación</b> “Listo, vuelve a Macros”.</li>
+    <li>La primera vez que lo corras, permite el acceso a Salud.</li>
+  </ol>
+  <div class="muted">Tip: en Atajos → Automatización puedes hacer que corra solo, por ejemplo cuando cierras un entrenamiento en el Watch. Igual tienes que pegar aquí.</div>
+  </details>`);
+  const use=txt=>{const d=parseSalud(txt);if(!d){toast("Eso no parece venir del atajo Macros Salud");return}applySalud(d)};
+  $("#hPaste").onclick=async()=>{
+    try{const t=await navigator.clipboard.readText();use(t)}
+    catch(e){toast("No pude leer el portapapeles. Pega en el cuadro.");$("#hText").focus()}
+  };
+  $("#hUse").onclick=()=>use($("#hText").value);
+}
 
 /* ---------- entry points ---------- */
 $("#btnScan").onclick=()=>{if(!S.apiKey){openSettings(true);return}$("#file").value="";$("#file").click()};
