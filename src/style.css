@@ -14,9 +14,9 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
-html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--bg);height:100%;overflow:hidden}
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--bg)}
 body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:var(--fs);line-height:1.3;letter-spacing:-.01em;
-  -webkit-font-smoothing:antialiased;overflow:hidden;display:flex;flex-direction:column;position:fixed;top:0;left:0;right:0;bottom:0;margin:0}
+  padding:env(safe-area-inset-top) 0 calc(var(--tabh) + env(safe-area-inset-bottom) + 24px);-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;letter-spacing:inherit}
 button,a,label,input,textarea,.row,.tab,.wd{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text}
@@ -25,9 +25,7 @@ input,textarea,select{font:inherit;color:var(--text);font-size:17px!important;le
 svg{display:block}
 .ic{width:22px;height:22px;flex:none}
 .num{font-family:var(--round);font-variant-numeric:tabular-nums;letter-spacing:0}
-#scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
-  padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
-#view{max-width:600px;margin:0 auto;padding:0 var(--pad) 28px}
+main{max-width:600px;margin:0 auto;padding:0 var(--pad)}
 
 /* headers */
 .head{padding:14px 4px 10px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
@@ -160,7 +158,7 @@ button.row:active,a.row:active{background:var(--card2)}
 .axis.ends{display:flex;justify-content:space-between}
 
 /* tab bar */
-.tabbar{position:relative;flex:none;z-index:5;display:flex;justify-content:space-around;align-items:flex-start;
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:space-around;align-items:flex-start;
   padding:6px max(6px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px,env(safe-area-inset-left));height:calc(var(--tabh) + env(safe-area-inset-bottom));
   background:rgba(22,22,24,.82);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-top:.5px solid var(--sep)}
 .tab{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;max-width:110px;padding-top:2px}
@@ -171,16 +169,13 @@ button.row:active,a.row:active{background:var(--card2)}
 .tab.add .ic{width:26px;height:26px}
 
 /* sheets */
-.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s;z-index:10}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s;z-index:10}
 .scrim.on{opacity:1;pointer-events:auto}
-.sheet{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;z-index:11;background:var(--card);border-radius:14px 14px 0 0;
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;z-index:11;background:var(--card);border-radius:14px 14px 0 0;
   max-height:calc(100% - env(safe-area-inset-top) - 10px);
   display:flex;flex-direction:column;transform:translateY(102%);transition:transform .32s cubic-bezier(.2,.85,.25,1)}
 .sheet.on{transform:none}
 .sheet-in{overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 var(--pad) calc(24px + env(safe-area-inset-bottom));max-width:600px;width:100%;margin:0 auto}
-/* while typing: extra room at the end so any field can be scrolled above the keyboard (nothing resizes) */
-.kb-open .sheet-in{padding-bottom:55vh}
-.kb-open #view{padding-bottom:55vh}
 .grab{width:36px;height:5px;border-radius:3px;background:#48484a;margin:6px auto 4px}
 .snav{position:sticky;top:0;z-index:2;background:var(--card);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;min-height:50px;margin:0 calc(var(--pad) * -1) 8px;padding:0 var(--pad);font-size:var(--fs)}
 .snav .l,.snav .r{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -243,7 +238,7 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .sheet .item .field{margin:8px 0}
 
 /* toast */
-.toast{position:absolute;left:50%;bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 18px + var(--kb,0px));transform:translateX(-50%) translateY(12px);
+.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 18px);transform:translateX(-50%) translateY(12px);
   background:rgba(58,58,60,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);color:#fff;padding:11px 16px;border-radius:14px;font-size:var(--fs-sm);font-weight:500;
   opacity:0;transition:.25s;z-index:20;pointer-events:none;max-width:88vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .toast.on{opacity:1;transform:translateX(-50%)}
@@ -299,9 +294,3 @@ button.row,.action-list button{transition:background .15s}
 
 .item.locked{opacity:.5}
 .item.locked .chip,.item.locked .btn{filter:grayscale(1)}
-
-/* App mode with a short window (see fullHeight in the code). iOS does not paint position:fixed content in the
-   last strip of the screen, but it does paint normal page content there. So the frame becomes an ordinary
-   page exactly as tall as the real screen, with nothing fixed: overlays are positioned inside it. */
-html.tallfix{height:var(--appH);overflow:hidden}
-.tallfix body{position:relative;top:auto;left:auto;right:auto;bottom:auto;height:var(--appH);width:100%}
