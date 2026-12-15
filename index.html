@@ -252,7 +252,12 @@ const DB=(function(){
 async function boot(){
   render();
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
-  if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+  if("serviceWorker" in navigator){
+    // when a new version takes over, reload once so the latest app shows right away
+    const hadCtrl=!!navigator.serviceWorker.controller;let reloaded=false;
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadCtrl&&!reloaded&&!R){reloaded=true;location.reload()}});
+    navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
+  }
   const s=await DB.get("settings");
   if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight);S.gh=s.gh||null}
   await loadDay();
