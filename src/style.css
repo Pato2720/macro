@@ -5,7 +5,9 @@
   --blue:#0a84ff;--danger:#ff453a;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,"Helvetica Neue",Arial,sans-serif;
   --round:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-  --tabh:58px;
+  --tabh:54px;
+  /* space under the tab bar: less than the full home-indicator inset so the bar sits low, like Apple's apps */
+  --tabsafe:max(4px,calc(env(safe-area-inset-bottom) - 12px));
   /* sizes follow the screen width: small phones (320 px) to Pro Max and iPad */
   --fs:clamp(15px,4.35vw,17px);
   --fs-sm:clamp(13px,3.8vw,15px);
@@ -16,7 +18,10 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
 html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--bg)}
 body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:var(--fs);line-height:1.3;letter-spacing:-.01em;
-  padding:env(safe-area-inset-top) 0 calc(var(--tabh) + env(safe-area-inset-bottom) + 24px);-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
+  padding:env(safe-area-inset-top) 0 calc(var(--tabh) + var(--tabsafe) + 24px);-webkit-font-smoothing:antialiased;overscroll-behavior-y:none;
+  /* every tab is at least a bit taller than the screen, so short pages (Actividad) behave like the scrolling ones
+     and iOS does not leave the tab bar raised */
+  min-height:calc(100vh + 1px);min-height:calc(100lvh + 1px)}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;letter-spacing:inherit}
 button,a,label,input,textarea,.row,.tab,.wd{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text}
@@ -159,7 +164,7 @@ button.row:active,a.row:active{background:var(--card2)}
 
 /* tab bar */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:space-around;align-items:flex-start;
-  padding:6px max(6px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px,env(safe-area-inset-left));height:calc(var(--tabh) + env(safe-area-inset-bottom));
+  padding:5px max(6px,env(safe-area-inset-right)) var(--tabsafe) max(6px,env(safe-area-inset-left));height:calc(var(--tabh) + var(--tabsafe));
   background:rgba(22,22,24,.82);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-top:.5px solid var(--sep)}
 .tab{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;max-width:110px;padding-top:2px}
 .tab b{font-size:clamp(9px,2.6vw,11px);font-weight:600;letter-spacing:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -238,7 +243,7 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .sheet .item .field{margin:8px 0}
 
 /* toast */
-.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 18px);transform:translateX(-50%) translateY(12px);
+.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + var(--tabsafe) + 18px);transform:translateX(-50%) translateY(12px);
   background:rgba(58,58,60,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);color:#fff;padding:11px 16px;border-radius:14px;font-size:var(--fs-sm);font-weight:500;
   opacity:0;transition:.25s;z-index:20;pointer-events:none;max-width:88vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .toast.on{opacity:1;transform:translateX(-50%)}
