@@ -135,28 +135,3 @@ function bindSeg(id,cb){
 // Pinch zoom is blocked by Safari's own gesture events only. A global non-passive touchmove listener
 // would make iOS wait for JavaScript on every scroll, which delays taps, so there is none.
 ["gesturestart","gesturechange"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
-/* iOS 27 home-screen apps sometimes start with a window ~40px shorter than the screen (a black band at the bottom).
-   A double tap makes iOS re-read the viewport and fixes it, so we trigger that same re-read ourselves. */
-const VP_BASE="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover";
-function vpShort(){
-  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return false;
-  const portrait=innerHeight>innerWidth,full=portrait?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height);
-  return innerHeight<full-2;
-}
-let vpBusy=false;
-function vpNudge(){
-  if(vpBusy||!vpShort())return;vpBusy=true;
-  const m=document.querySelector('meta[name="viewport"]');let tries=0;
-  const step=()=>{
-    if(!vpShort()||tries>=4){vpBusy=false;return}
-    tries++;
-    m.setAttribute("content",VP_BASE.replace("maximum-scale=1","maximum-scale=1.01").replace("initial-scale=1","initial-scale=1.0001"));
-    requestAnimationFrame(()=>{m.setAttribute("content",VP_BASE);const y=scrollY;window.scrollTo(0,y+1);window.scrollTo(0,y);setTimeout(step,180)});
-  };
-  step();
-}
-["pageshow","orientationchange"].forEach(e=>addEventListener(e,()=>setTimeout(vpNudge,60)));
-addEventListener("load",()=>{setTimeout(vpNudge,50);setTimeout(vpNudge,600)});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(vpNudge,80)});
-document.addEventListener("focusout",()=>setTimeout(vpNudge,350));
-addEventListener("resize",()=>setTimeout(vpNudge,120));

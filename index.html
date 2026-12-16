@@ -377,6 +377,9 @@ button.row,.action-list button{transition:background .15s}
 .field-row{background:var(--card2,#2c2c2e);border-radius:12px;padding:0 14px;min-height:48px}
 input.date{color-scheme:dark;font:inherit;font-size:16px;color:var(--text);background:transparent;border:0;text-align:right;min-width:0}
 .row input.inline.date{width:auto;flex:0 1 auto;max-width:62%;color:var(--text);font-family:var(--font)}
+/* keep the document 1px taller than the screen even while the page is pinned behind a menu:
+   that is what stops iOS 27 from leaving a black band at the bottom (same fix as the tab pages) */
+html.pagelock{min-height:calc(100vh + 1px);min-height:calc(100lvh + 1px)}
 
 </style>
 </head>
@@ -536,31 +539,6 @@ function bindSeg(id,cb){
 // Pinch zoom is blocked by Safari's own gesture events only. A global non-passive touchmove listener
 // would make iOS wait for JavaScript on every scroll, which delays taps, so there is none.
 ["gesturestart","gesturechange"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
-/* iOS 27 home-screen apps sometimes start with a window ~40px shorter than the screen (a black band at the bottom).
-   A double tap makes iOS re-read the viewport and fixes it, so we trigger that same re-read ourselves. */
-const VP_BASE="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover";
-function vpShort(){
-  if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return false;
-  const portrait=innerHeight>innerWidth,full=portrait?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height);
-  return innerHeight<full-2;
-}
-let vpBusy=false;
-function vpNudge(){
-  if(vpBusy||!vpShort())return;vpBusy=true;
-  const m=document.querySelector('meta[name="viewport"]');let tries=0;
-  const step=()=>{
-    if(!vpShort()||tries>=4){vpBusy=false;return}
-    tries++;
-    m.setAttribute("content",VP_BASE.replace("maximum-scale=1","maximum-scale=1.01").replace("initial-scale=1","initial-scale=1.0001"));
-    requestAnimationFrame(()=>{m.setAttribute("content",VP_BASE);const y=scrollY;window.scrollTo(0,y+1);window.scrollTo(0,y);setTimeout(step,180)});
-  };
-  step();
-}
-["pageshow","orientationchange"].forEach(e=>addEventListener(e,()=>setTimeout(vpNudge,60)));
-addEventListener("load",()=>{setTimeout(vpNudge,50);setTimeout(vpNudge,600)});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(vpNudge,80)});
-document.addEventListener("focusout",()=>setTimeout(vpNudge,350));
-addEventListener("resize",()=>setTimeout(vpNudge,120));
 
 /* ---------- storage: IndexedDB with localStorage fallback ---------- */
 const DB=(function(){
@@ -879,21 +857,21 @@ function openSheet(html,nav){
   // does not have to slide the whole screen up (that slide is what looked rough)
   $("#sheet").classList.toggle("tall",/<(input(?![^>]*type="(checkbox|file)")|textarea)\b/.test(html));
   $("#sheetBody").innerHTML=head+html;
-  $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);setTimeout(vpNudge,40);
+  $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
 }
 function closeSheet(){
   const sh=$("#sheet"),sc=$("#scrim");
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
   sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
-  lockPage(false);setTimeout(vpNudge,60);
+  lockPage(false);
 }
 /* While a sheet is open the page behind is pinned in place (iOS otherwise passes the scroll through to it). */
 let pageY=0,pageLocked=false;
 function lockPage(on){
   const b=document.body;
-  if(on&&!pageLocked){pageY=window.scrollY;pageLocked=true;b.style.position="fixed";b.style.top=`-${pageY}px`;b.style.left="0";b.style.right="0";b.style.width="100%"}
-  else if(!on&&pageLocked){pageLocked=false;b.style.position="";b.style.top="";b.style.left="";b.style.right="";b.style.width="";window.scrollTo(0,pageY)}
+  if(on&&!pageLocked){pageY=window.scrollY;pageLocked=true;document.documentElement.classList.add("pagelock");b.style.position="fixed";b.style.top=`-${pageY}px`;b.style.left="0";b.style.right="0";b.style.width="100%"}
+  else if(!on&&pageLocked){pageLocked=false;document.documentElement.classList.remove("pagelock");b.style.position="";b.style.top="";b.style.left="";b.style.right="";b.style.width="";window.scrollTo(0,pageY)}
 }
 $("#scrim").onclick=()=>{if(!sheetLocked)closeSheet()};
 

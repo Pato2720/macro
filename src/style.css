@@ -361,3 +361,6 @@ button.row,.action-list button{transition:background .15s}
 .field-row{background:var(--card2,#2c2c2e);border-radius:12px;padding:0 14px;min-height:48px}
 input.date{color-scheme:dark;font:inherit;font-size:16px;color:var(--text);background:transparent;border:0;text-align:right;min-width:0}
 .row input.inline.date{width:auto;flex:0 1 auto;max-width:62%;color:var(--text);font-family:var(--font)}
+/* keep the document 1px taller than the screen even while the page is pinned behind a menu:
+   that is what stops iOS 27 from leaving a black band at the bottom (same fix as the tab pages) */
+html.pagelock{min-height:calc(100vh + 1px);min-height:calc(100lvh + 1px)}
