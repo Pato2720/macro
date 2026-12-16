@@ -1,6 +1,6 @@
 async function exportBackup(){
   const all=await DB.all();
-  const data={app:"macros",version:1,exported:new Date().toISOString(),goals:S.goals,days:{}};
+  const data={app:"macros",version:2,exported:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights,days:{}};
   Object.keys(all).forEach(k=>{if(k.startsWith("d-"))data.days[k]=all[k]});
   const name="macros-respaldo-"+keyOf(new Date()).slice(2)+".json";
   const file=new File([JSON.stringify(data)],name,{type:"application/json"});
@@ -15,12 +15,9 @@ $("#importFile").onchange=async e=>{
     let n=0;
     for(const [k,v] of Object.entries(data.days)){
       if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v)continue;
-      const cur=await DB.get(k)||{};const ids=new Set((cur.entries||[]).map(x=>x.id));const wids=new Set((cur.workouts||[]).map(x=>x.id));
-      const merged={...v,...cur,entries:[...(cur.entries||[]),...(v.entries||[]).filter(x=>!ids.has(x.id))],workouts:[...(cur.workouts||[]),...(v.workouts||[]).filter(x=>!wids.has(x.id))]};
-      if(!cur.burn&&v.burn)merged.burn=v.burn;
-      await DB.set(k,merged);n++;
+      await DB.set(k,mergeDay(await DB.get(k),v));markDirty(k);n++;
     }
-    if(data.goals){S.goals={...DEFAULT_GOALS,...data.goals};await saveSettings()}
+    if(data.goals){S.goals={...DEFAULT_GOALS,...data.goals};await saveSettings();markSettingsDirty()}
     S.week={};closeSheet();await loadDay();toast(`Respaldo importado (${n} días)`);
   }catch(err){toast("Ese archivo no es un respaldo de Macros")}
 };

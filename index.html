@@ -268,6 +268,37 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .item .btn.primary{background:var(--blue)}
 .item>b{font-size:var(--fs)}
 
+/* onboarding */
+.dots{display:flex;justify-content:center;gap:6px;margin:2px 0 16px}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--fill);transition:background .25s,width .25s}
+.dots i.done{background:#636366}
+.dots i.on{background:var(--red);width:20px;border-radius:4px}
+.hero-big{width:76px;height:76px;border-radius:24px;margin:6px auto 14px;display:grid;place-items:center;background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.hero-big .ic{width:44px;height:44px}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card2);border-radius:14px;padding:14px;min-height:56px;box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .2s,background .2s,transform .15s}
+.opt:active{transform:scale(.98)}
+.opt .oi{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--fill);color:var(--text);flex:none}
+.opt .ot{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.opt .ot b{font-size:var(--fs);font-weight:600}
+.opt .ot span{font-size:var(--fs-sm);color:var(--sec);line-height:1.3}
+.opt .ok-mark{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:transparent;flex:none;transition:.2s}
+.opt .ok-mark .ic{width:15px;height:15px}
+.opt.on{box-shadow:inset 0 0 0 1.5px var(--red);background:color-mix(in srgb,var(--red) 10%,var(--card2))}
+.opt.on .ok-mark{background:var(--red);color:#fff}
+.opt.on .oi{background:color-mix(in srgb,var(--red) 22%,transparent);color:var(--red)}
+.card.result{background:var(--card2);text-align:center;padding:18px 12px}
+.card.result .big{font-family:var(--round);font-size:clamp(38px,12vw,50px);font-weight:600;color:var(--red);line-height:1.05}
+.card.result .big small{display:block;font-size:var(--fs-sm);color:var(--sec);font-weight:500;margin-top:4px}
+.card.result .mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:16px}
+.card.result .mg b{display:block;font-family:var(--round);font-size:clamp(16px,4.8vw,20px);font-weight:600}
+.card.result .mg span{font-size:11px;color:var(--sec);font-weight:600;text-transform:uppercase;letter-spacing:.01em}
+.hint{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:var(--fs-sm);color:var(--sec)}
+.hint .ic{width:17px;height:17px;color:var(--green);flex:none}
+.hint b{color:var(--text);font-weight:600}
+/* a sheet that is sliding away never blocks taps on what is behind it */
+.sheet:not(.on){pointer-events:none}
+
 /* ---------- motion ---------- */
 circle[data-arc]{transition:stroke-dasharray 1s cubic-bezier(.22,.9,.25,1)}
 .bar i{transition:width .9s cubic-bezier(.22,.9,.25,1)}
@@ -363,6 +394,10 @@ const P={
   down:'<path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  scale:'<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8.3 9.8a5.2 5.2 0 0 1 7.4 0L12 13z"/>',
+  cloud:'<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/>',
   target:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   // meals
   desayuno:'<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v4M5.6 10.6l1.8 1.4M18.4 10.6l-1.8 1.4"/>',
@@ -389,7 +424,7 @@ function paintIcons(root){(root||document).querySelectorAll("[data-ic]").forEach
 const MEALS=[["desayuno","Desayuno","--orange"],["comida","Comida","--yellow"],["cena","Cena","--indigo"],["colacion","Colación","--mint"]];
 const DEFAULT_GOALS={kcal:2000,p:120,c:220,f:65,move:500};
 const API="https://generativelanguage.googleapis.com/v1beta";
-const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:true,weight:0,gh:null,tab:"hoy",trendRange:7};
+const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:true,weight:0,gh:null,profile:null,weights:[],tab:"hoy",trendRange:7};
 try{const t=localStorage.getItem("macros-tab");if(t)S.tab=t}catch(e){}
 
 function startOfDay(d){const x=new Date(d);x.setHours(0,0,0,0);return x}
@@ -506,15 +541,25 @@ async function boot(){
     navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
   }
   paintIcons(document.getElementById("tabbar"));
-  document.querySelectorAll(".tab[data-tab]").forEach(b=>b.onclick=()=>go(b.dataset.tab));
-  $("#btnAdd").onclick=openAddSheet;
+  // Tabs react on touchend instead of click: iOS drops the click when the tap lands while a list is still
+  // gliding or a sheet is still animating, which made the bar feel stuck. Mouse clicks still work.
+  const tb=$("#tabbar");let tStart=null;
+  const activate=b=>{if(b.id==="btnAdd")openAddSheet();else go(b.dataset.tab)};
+  tb.addEventListener("touchstart",e=>{const b=e.target.closest(".tab");if(!b){tStart=null;return}const t=e.touches[0];tStart={b,x:t.clientX,y:t.clientY}},{passive:true});
+  tb.addEventListener("touchend",e=>{const s=tStart;tStart=null;if(!s)return;const t=e.changedTouches[0];
+    if(Math.hypot(t.clientX-s.x,t.clientY-s.y)>16)return;e.preventDefault();activate(s.b)},{passive:false});
+  tb.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>activate(b)));
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight);S.gh=s.gh||null}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
+  await loadCloudState();
   await loadDay();
   syncHealth(true);
-  if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
+  let skip=false;try{skip=localStorage.getItem("macros-onb-skip")==="1"}catch(e){}
+  if(!(S.profile&&S.profile.done)&&!skip)setTimeout(()=>openOnboarding(false),500);
+  else if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
+  if(ghReady()){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
-function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh})}
+function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights})}
 function weekOf(d){const x=startOfDay(d);const dow=(x.getDay()+6)%7;const mon=addDays(x,-dow);return [...Array(7)].map((_,i)=>addDays(mon,i))}
 async function loadDay(){
   const k=keyOf(S.date);
@@ -527,7 +572,7 @@ async function loadDay(){
 async function saveDay(){
   const k=keyOf(S.date);
   S.day.date=k.slice(2);S.week[k]=S.day;render();
-  try{await DB.set(k,S.day)}catch(e){toast("No se pudo guardar")}
+  try{await DB.set(k,S.day);markDirty(k)}catch(e){toast("No se pudo guardar")}
 }
 function go(tab){if(tab!==S.tab)S.anim="tab";S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();window.scrollTo(0,0)}
 function setDate(d){d=startOfDay(d);if(keyOf(d)!==keyOf(S.date))S.anim=d<S.date?"fromLeft":"fromRight";S.date=d;loadDay()}
@@ -573,9 +618,10 @@ function weekStrip(){
     return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(34,[{frac:rings[0],color:css("--red")},{frac:rings[1],color:css("--green")},{frac:rings[2],color:css("--cyan")}],"w"+k)}</button>`}).join("")}
   <button class="nav" id="wNext" aria-label="Semana siguiente" ${canNext?"":"disabled"}>${ic("chevR")}</button></div>`;
 }
-function headDate(title,extra){
+function headDate(title,extra,greet){
   const d=S.date.toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"});
-  return `<div class="head"><div><div class="eyebrow">${esc(isToday(S.date)?d:dayLabel(S.date,true))}</div><div class="lt">${title}</div></div>${extra||""}</div>`;
+  const n=greet&&isToday(S.date)?firstName():"";
+  return `<div class="head"><div><div class="eyebrow">${n?`Hola, ${esc(n)} · `:""}${esc(isToday(S.date)?d:dayLabel(S.date,true))}</div><div class="lt">${title}</div></div>${extra||""}</div>`;
 }
 function installBanner(){
   const standalone=window.navigator.standalone||matchMedia("(display-mode: standalone)").matches;
@@ -597,14 +643,19 @@ function viewHoy(){
       <div class="main"><div class="t1">${esc(e.name||"Comida")}</div><div class="t2 num">P ${r0(tt.p)} · C ${r0(tt.c)} · G ${r0(tt.f)}</div></div><div class="val">${fmt(tt.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`}).join("")
     :`<div class="card empty"><div class="hero">${ic("camera")}</div><div class="t">${isToday(S.date)?"Aún no registras comidas hoy":"Sin comidas este día"}</div><div class="d">Toma una foto de tu plato y la IA calcula las calorías y los macros por ti.</div><button class="btn primary" id="emptyScan">${ic("camera")}Escanear comida</button></div>`;
   const ws=(S.day.workouts||[]);
-  return `${headDate("Resumen")}${installBanner()}${weekStrip()}<div class="dz">
+  const goal=S.profile&&S.profile.done?S.profile.goal:"";
+  const leftLbl=goal==="ganar"?(left>0?"Te faltan para tu meta":"Superaste tu meta por"):(left>=0?"Te quedan":"Te pasaste por");
+  const pLeft=g.p-t.p;
+  const hint=(S.day.entries||[]).length&&pLeft>5&&isToday(S.date)?`<div class="hint">${ic("info")}<span>Te faltan <b>${fmt(pLeft)} g de proteína</b> para tu meta de hoy.</span></div>`:"";
+  return `${headDate("Resumen","",true)}${installBanner()}${weekStrip()}<div class="dz">
   <div class="card tap" id="ringCard"><div class="rings">${rings}
     <div class="legend">
       <div><div class="k">Calorías</div><div class="v" style="color:var(--red)">${cnt("eat",t.kcal)}/${cnt("tgt",target)}<small> KCAL</small></div></div>
       <div><div class="k">Proteína</div><div class="v" style="color:var(--green)">${cnt("pro",t.p)}/${fmt(g.p)}<small> G</small></div></div>
       <div><div class="k">Activas</div><div class="v" style="color:var(--cyan)">${cnt("brn",burned)}/${fmt(g.move)}<small> KCAL</small></div></div>
     </div></div>
-    <div class="remain"><span>${left>=0?"Te quedan":"Te pasaste por"}</span><b>${cnt("left",Math.abs(left))} kcal</b></div>
+    <div class="remain"><span>${leftLbl}</span><b>${cnt("left",Math.abs(left))} kcal</b></div>
+    ${hint}
   </div>
   <div class="card bars">${macro("p","Proteína","--green")}${macro("c","Carbohidratos","--orange")}${macro("f","Grasa","--purple")}</div>
   <div class="h2">Comidas${any?`<button class="link" id="addMeal">Agregar</button>`:""}</div>
@@ -668,22 +719,45 @@ async function loadTrends(){
   el.innerHTML=card("kcal","Calorías consumidas","kcal",css("--red"),S.goals.kcal,null,`Promedio en ${logged.length} día${logged.length===1?"":"s"} con registros`)
    +card("p","Proteína","g",css("--green"),S.goals.p,null,"Promedio diario")
    +card("act","Calorías activas","kcal",css("--cyan"),S.goals.move,actRows,`Promedio en ${actRows.length} día${actRows.length===1?"":"s"} con actividad`)
+   +weightCard(days)
    +`<div class="foot">La línea punteada es tu meta. Los promedios solo cuentan los días con registros.</div>`;
   el.classList.remove("a-tab");void el.offsetWidth;if(!REDUCE)el.classList.add("a-tab");
+  const tw=document.getElementById("trWeight");if(tw)tw.onclick=openWeightSheet;
   animateIn(el);
+}
+function weightCard(days){
+  const ws=(S.weights||[]);const from=keyOf(days[0]).slice(2);
+  const pts=ws.filter(w=>w.d>=from);const last=ws.slice(-1)[0];
+  if(!last)return `<div class="card trend"><div class="k" style="color:var(--orange)">Peso</div><div class="sub" style="margin:6px 0 12px">Registra tu peso para ver tu tendencia.</div><button class="btn gray" id="trWeight">${ic("scale")}Registrar peso</button></div>`;
+  const first=pts[0]||last,diff=Math.round((last.kg-first.kg)*10)/10;
+  let chart="";
+  if(pts.length>=2){
+    const W=300,H=100,n=days.length,idx=w=>days.findIndex(d=>keyOf(d).slice(2)===w.d);
+    const lo=Math.min(...pts.map(p=>p.kg))-0.5,hi=Math.max(...pts.map(p=>p.kg))+0.5;
+    const xy=pts.map(p=>[((idx(p)+0.5)/n)*W,H-((p.kg-lo)/(hi-lo))*H]);
+    chart=`<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:100px"><polyline points="${xy.map(p=>p.join(",")).join(" ")}" fill="none" stroke="${css("--orange")}" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  }
+  return `<div class="card trend"><div class="k" style="color:var(--orange)">Peso</div><div class="avg">${fmtKg(last.kg)}<small>kg</small></div>
+  <div class="sub">${pts.length>=2?`${diff>0?"+":""}${fmtKg(diff)} kg en este periodo`:"Registra más días para ver la línea"}</div>${chart}
+  <button class="btn gray" style="margin-top:12px" id="trWeight">${ic("scale")}Registrar peso</button></div>`;
 }
 function viewAjustes(){
   const g=S.goals;
   const row=(id,label,val,unit)=>`<label class="row"><div class="main"><div class="t1">${label}</div></div><input class="inline" id="${id}" inputmode="numeric" value="${val||""}" placeholder="0"><span class="unit">${unit}</span></label>`;
+  const pr=S.profile,lw=(S.weights||[]).slice(-1)[0];
   return `<div class="head"><div><div class="eyebrow">Macros</div><div class="lt">Ajustes</div></div></div>
+  <div class="sec">Tu perfil</div>
+  <div class="list icons">
+    <button class="row" id="pEdit"><div class="badgeic" style="background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)">${ic("user")}</div><div class="main"><div class="t1">${esc(pr&&pr.name?pr.name:"Tu perfil")}</div><div class="t2">${esc(pr&&pr.done?profileSummary(pr):"Completa tu perfil para calcular tus metas")}</div></div>${ic("chevR","chev")}</button>
+    <button class="row" id="pWeight"><div class="badgeic" style="background:color-mix(in srgb,var(--orange) 18%,transparent);color:var(--orange)">${ic("scale")}</div><div class="main"><div class="t1">Registrar peso</div><div class="t2">${lw?`${fmtKg(lw.kg)} kg · ${esc(dayLabel(dateOfKey("d-"+lw.d),false))}`:"Sigue tu progreso en Tendencias"}</div></div>${ic("chevR","chev")}</button>
+  </div>
+  <div class="foot">${pr&&pr.done?"Al editar tu perfil se recalculan tus metas. También puedes ajustarlas a mano abajo.":"Con tu sexo, edad, estatura, peso, actividad y objetivo calculo tus calorías y macros."}</div>
   <div class="sec">Metas diarias</div>
   <div class="list">${row("gK","Calorías",g.kcal,"kcal")}${row("gP","Proteína",g.p,"g")}${row("gC","Carbohidratos",g.c,"g")}${row("gF","Grasa",g.f,"g")}${row("gM","Calorías activas",g.move,"kcal")}</div>
   <div class="foot" id="gSum"></div>
   <div class="list" style="margin-top:12px">
     <label class="row"><div class="main"><div class="t1">Sumar activas a la meta</div><div class="t2 wrap">Si quemas 400, ese día puedes comer 400 más</div></div><span class="switch"><input type="checkbox" id="gBurn" ${S.addBurn?"checked":""}><i></i></span></label>
-    ${row("gW","Peso",S.weight,"kg")}
   </div>
-  <div class="foot">El peso se usa para estimar las calorías de entrenamientos capturados a mano.</div>
   <div class="sec">Conexiones</div>
   <div class="list icons">
     <button class="row" id="sKey"><div class="badgeic" style="background:color-mix(in srgb,var(--purple) 20%,transparent);color:var(--purple)">${ic("sparkle")}</div><div class="main"><div class="t1">Escáner con IA</div><div class="t2">${S.apiKey?"Gemini conectado"+(S.model?" · "+esc(S.model):""):"Falta tu clave de Gemini"}</div></div>${ic("chevR","chev")}</button>
@@ -691,10 +765,11 @@ function viewAjustes(){
   </div>
   <div class="sec">Tus datos</div>
   <div class="list icons">
+    <button class="row" id="bCloud"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("cloud")}</div><div class="main"><div class="t1">Respaldo en la nube</div><div class="t2" id="cloudRowT2">${esc(cloudStatusText())}</div></div>${ic("chevR","chev")}</button>
     <button class="row" id="bExport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("up")}</div><div class="main"><div class="t1">Exportar respaldo</div><div class="t2">Guárdalo en Archivos o iCloud</div></div>${ic("chevR","chev")}</button>
     <button class="row" id="bImport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("down")}</div><div class="main"><div class="t1">Importar respaldo</div><div class="t2">Recupera tus registros</div></div>${ic("chevR","chev")}</button>
   </div>
-  <div class="foot">Tus comidas y metas viven solo en este iPhone. Haz un respaldo de vez en cuando.</div>
+  <div class="foot">${ghReady()?"Tus registros se respaldan solos en tu repositorio privado de GitHub.":"Tus comidas viven en este iPhone. Activa el respaldo en la nube para no perderlas."}</div>
 `;
 }
 function bindView(){
@@ -724,9 +799,10 @@ function bindView(){
   // ajustes
   if(document.getElementById("gK")){
     const sum=()=>{const k=num($("#gP").value)*4+num($("#gC").value)*4+num($("#gF").value)*9;$("#gSum").textContent=`Tus macros suman ${fmt(k)} kcal.`+(Math.abs(k-num($("#gK").value))>150?" Ajusta calorías o macros para que coincidan.":"")};
-    let tm;const save=()=>{clearTimeout(tm);tm=setTimeout(async()=>{S.goals={kcal:num($("#gK").value)||DEFAULT_GOALS.kcal,p:num($("#gP").value),c:num($("#gC").value),f:num($("#gF").value),move:num($("#gM").value)||DEFAULT_GOALS.move};S.weight=num($("#gW").value);await saveSettings()},400)};
-    ["gK","gP","gC","gF","gM","gW"].forEach(id=>{const el=document.getElementById(id);el.oninput=()=>{sum();save()};el.onfocus=()=>el.select()});sum();
-    $("#gBurn").onchange=async e=>{S.addBurn=e.target.checked;await saveSettings()};
+    let tm;const save=()=>{clearTimeout(tm);tm=setTimeout(async()=>{S.goals={kcal:num($("#gK").value)||DEFAULT_GOALS.kcal,p:num($("#gP").value),c:num($("#gC").value),f:num($("#gF").value),move:num($("#gM").value)||DEFAULT_GOALS.move};await saveSettings();markSettingsDirty()},400)};
+    ["gK","gP","gC","gF","gM"].forEach(id=>{const el=document.getElementById(id);el.oninput=()=>{sum();save()};el.onfocus=()=>el.select()});sum();
+    $("#gBurn").onchange=async e=>{S.addBurn=e.target.checked;await saveSettings();markSettingsDirty()};
+    on("pEdit",()=>openOnboarding(!!(S.profile&&S.profile.done)));on("pWeight",openWeightSheet);on("bCloud",openCloudSheet);
     on("sKey",()=>openKeySheet(false));on("sWatch",openHealthSetup);
     on("bExport",exportBackup);on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
   }
@@ -1053,7 +1129,7 @@ function openWorkout(w){
 
 async function exportBackup(){
   const all=await DB.all();
-  const data={app:"macros",version:1,exported:new Date().toISOString(),goals:S.goals,days:{}};
+  const data={app:"macros",version:2,exported:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights,days:{}};
   Object.keys(all).forEach(k=>{if(k.startsWith("d-"))data.days[k]=all[k]});
   const name="macros-respaldo-"+keyOf(new Date()).slice(2)+".json";
   const file=new File([JSON.stringify(data)],name,{type:"application/json"});
@@ -1068,12 +1144,9 @@ $("#importFile").onchange=async e=>{
     let n=0;
     for(const [k,v] of Object.entries(data.days)){
       if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v)continue;
-      const cur=await DB.get(k)||{};const ids=new Set((cur.entries||[]).map(x=>x.id));const wids=new Set((cur.workouts||[]).map(x=>x.id));
-      const merged={...v,...cur,entries:[...(cur.entries||[]),...(v.entries||[]).filter(x=>!ids.has(x.id))],workouts:[...(cur.workouts||[]),...(v.workouts||[]).filter(x=>!wids.has(x.id))]};
-      if(!cur.burn&&v.burn)merged.burn=v.burn;
-      await DB.set(k,merged);n++;
+      await DB.set(k,mergeDay(await DB.get(k),v));markDirty(k);n++;
     }
-    if(data.goals){S.goals={...DEFAULT_GOALS,...data.goals};await saveSettings()}
+    if(data.goals){S.goals={...DEFAULT_GOALS,...data.goals};await saveSettings();markSettingsDirty()}
     S.week={};closeSheet();await loadDay();toast(`Respaldo importado (${n} días)`);
   }catch(err){toast("Ese archivo no es un respaldo de Macros")}
 };
@@ -1147,7 +1220,7 @@ async function mergeSalud(days){
     if(d.workouts.length||!old.length){
       const keep=(day.workouts||[]).filter(w=>w.source!=="salud");
       day.workouts=keep.concat(d.workouts.map((w,i)=>({id:"s"+i+"-"+uid(),ts:i,type:guessType(w.name),name:w.name,min:w.min,kcal:w.kcal,source:"salud"})));mod=true}
-    if(mod){day.date=k.slice(2);await DB.set(k,day);S.week[k]=day;if(isCur)S.day=day;changed++}
+    if(mod){day.date=k.slice(2);await DB.set(k,day);markDirty(k);S.week[k]=day;if(isCur)S.day=day;changed++}
   }
   return changed;
 }
@@ -1243,8 +1316,8 @@ function openHealthSetup(){
   const repoUrl="https://github.com/new?name=macro-datos&visibility=private&description="+encodeURIComponent("Datos de Apple Salud para la app Macros");
   const tokUrl="https://github.com/settings/personal-access-tokens/new?name="+encodeURIComponent("Macros Salud")+"&description="+encodeURIComponent("Sube y lee datos de Apple Salud en macro-datos")+"&expires_in=366&contents=write";
   const putUrl=`https://api.github.com/repos/${owner||"TU_USUARIO"}/${repo}/contents/salud/`;
-  openSheet(`<h3>Conectar Apple Salud</h3>
-  <div class="muted" style="margin-bottom:12px">Se configura una sola vez. Después tu Apple Watch se sincroniza solo, sin tocar nada.</div>
+  openSheet(`<h3>Conexión privada</h3>
+  <div class="muted" style="margin-bottom:12px">Se configura una sola vez. Los pasos 1 y 2 activan el respaldo en la nube. Los pasos 3 y 4 hacen que tu Apple Watch se sincronice solo.</div>
   <div class="item"><b>1 · Crea el lugar donde se guardan tus datos</b>
     <div class="muted" style="margin:6px 0 10px">Se abre GitHub con todo lleno. Solo toca <b>Create repository</b>.</div>
     <a class="btn ghost" style="text-decoration:none;height:44px" href="${repoUrl}" target="_blank" rel="noopener">Crear repositorio privado</a></div>
@@ -1298,12 +1371,312 @@ function openHealthSetup(){
       const put=await (await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"PUT",body:JSON.stringify({message:"prueba",content:b64("ok")})},t)).json();
       try{await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"DELETE",body:JSON.stringify({message:"prueba",sha:put.content.sha})},t)}catch(e){}
       S.gh={...(S.gh||{}),token:t,owner:ow,repo:rp,error:""};await saveSettings();
-      render();openHealthSetup();toast("Conectado a GitHub");syncHealth(true);
+      render();openHealthSetup();toast("Conectado a GitHub");syncHealth(true);setTimeout(()=>checkRestoreOffer(true),600);
     }catch(e){
       st.textContent=e.status===401?"Esa clave no es válida.":e.status===404?"No encuentro el repositorio macro-datos, o la clave no tiene acceso a él (revisa el paso 2).":e.status===403?"La clave no tiene permiso de escritura (Contents: Read and write).":"No pude conectar con GitHub.";
     }
   };
 }
+
+/* ---------- profile, personalized goals and weight log ----------
+   Energy: Mifflin-St Jeor resting energy × activity factor, adjusted for the goal.
+   When "Sumar activas a la meta" is on, the base uses the sedentary factor (1.2) because the day's
+   active calories are added on top; otherwise it uses the chosen activity level. */
+const ACT=[
+  ["sed","Sedentaria","Trabajo de escritorio y casi sin ejercicio",1.2,250],
+  ["lig","Ligera","Ejercicio 1 a 3 días por semana",1.375,350],
+  ["mod","Moderada","Ejercicio 3 a 5 días por semana",1.55,500],
+  ["alt","Alta","Ejercicio intenso 6 a 7 días por semana",1.725,700],
+  ["muy","Muy alta","Entrenas dos veces al día o tu trabajo es físico",1.9,900]];
+const GOALS=[["perder","Perder grasa","Déficit moderado con proteína alta para cuidar tu músculo","flame"],
+  ["mantener","Mantener mi peso","Comer lo mismo que gastas","target"],
+  ["ganar","Ganar músculo","Un pequeño superávit con proteína alta","fuerza"]];
+const RATES={perder:[["suave","Suave","Cerca de 0.25 kg por semana",-0.10],["medio","Moderado","Cerca de 0.5 kg por semana",-0.20],["rapido","Rápido","Cerca de 0.75 kg por semana",-0.25]],
+  ganar:[["suave","Suave","Menos grasa ganada",0.05],["medio","Moderado","Más rápido, algo más de grasa",0.10]]};
+const STYLES=[["bal","Balanceada","Reparto clásico de carbohidratos, proteína y grasa",0.28,0],
+  ["pro","Alta en proteína","Más proteína para saciedad y músculo",0.27,0.3],
+  ["low","Baja en carbohidratos","Más grasa y menos carbohidratos",0.40,0.1]];
+
+function calcTargets(pr,addBurn){
+  const w=num(pr.weight),h=num(pr.height),a=num(pr.age);if(!w||!h||!a)return null;
+  const bmr=10*w+6.25*h-5*a+(pr.sex==="h"?5:-161);
+  const act=ACT.find(x=>x[0]===pr.activity)||ACT[1];
+  const factor=addBurn?1.2:act[3],tdee=bmr*factor;
+  const rate=(RATES[pr.goal]||[]).find(r=>r[0]===pr.rate);const adj=pr.goal==="mantener"?0:(rate?rate[3]:0);
+  let kcal=tdee*(1+adj);
+  const floor=pr.sex==="h"?1500:1200;let floored=false;
+  if(kcal<floor){kcal=floor;floored=true}
+  kcal=Math.round(kcal/10)*10;
+  const bmi=w/Math.pow(h/100,2),refW=bmi>30?27*Math.pow(h/100,2):w; // protein from a reference weight when BMI > 30
+  const st=STYLES.find(x=>x[0]===pr.style)||STYLES[0];
+  const pkg=(pr.goal==="perder"?2.0:pr.goal==="ganar"?1.8:1.6)+st[4];
+  const p=Math.round(refW*pkg);
+  let f=Math.round(Math.max(kcal*st[3]/9,0.6*w));
+  let c=Math.round((kcal-p*4-f*9)/4);
+  if(c<50){c=50;f=Math.max(Math.round(0.5*w),Math.round((kcal-p*4-c*4)/9))}
+  return{kcal,p,c,f,move:act[4],bmr:Math.round(bmr),tdee:Math.round(tdee),factor,adj,floored,bmi:Math.round(bmi*10)/10,pkg};
+}
+function profileSummary(pr){
+  if(!pr||!pr.done)return "Sin completar";
+  const g=GOALS.find(x=>x[0]===pr.goal);
+  return `${pr.sex==="h"?"Hombre":"Mujer"} · ${pr.age} años · ${pr.height} cm · ${fmtKg(pr.weight)} kg${g?" · "+g[1]:""}`;
+}
+function fmtKg(v){return (Math.round(num(v)*10)/10).toLocaleString("es-MX")}
+function firstName(){return S.profile&&S.profile.name?String(S.profile.name).trim().split(/\s+/)[0]:""}
+
+/* --- onboarding / edit profile (one sheet, several steps) --- */
+let O=null;
+function openOnboarding(edit){
+  const pr=S.profile||{};
+  O={name:pr.name||"",sex:pr.sex||"",age:pr.age||"",height:pr.height||"",weight:pr.weight||S.weight||"",activity:pr.activity||"lig",goal:pr.goal||"",rate:pr.rate||"medio",style:pr.style||"bal",edit:!!edit,step:edit?1:0};
+  renderOnb();
+}
+const ONB_STEPS=6; // 0 welcome · 1 sex · 2 body · 3 activity · 4 goal · 5 style · 6 result
+function onbDots(){return `<div class="dots">${[...Array(ONB_STEPS+1)].map((_,i)=>`<i class="${i===O.step?"on":i<O.step?"done":""}"></i>`).join("")}</div>`}
+function optList(id,opts,sel,icons){
+  return `<div class="opts" id="${id}">${opts.map(o=>`<button class="opt ${o[0]===sel?"on":""}" data-v="${o[0]}">${icons&&o[3]?`<span class="oi">${ic(o[3])}</span>`:""}<span class="ot"><b>${o[1]}</b>${o[2]?`<span>${o[2]}</span>`:""}</span><span class="ok-mark">${ic("check")}</span></button>`).join("")}</div>`;
+}
+function bindOpts(id,cb){const el=document.getElementById(id);if(!el)return;el.onclick=e=>{const b=e.target.closest(".opt");if(!b)return;[...el.children].forEach(x=>x.classList.toggle("on",x===b));cb(b.dataset.v)}}
+function renderOnb(){
+  const st=O.step;let body="",right="Siguiente",title="";
+  if(st===0){
+    body=`<div class="hero-big">${ic("rings")}</div><h3 style="text-align:center">Bienvenida a Macros</h3>
+    <div class="muted" style="text-align:center;margin-bottom:18px">Te haré unas preguntas rápidas para calcular tus calorías y macros según tu cuerpo y lo que quieres lograr. Puedes cambiarlo cuando quieras.</div>
+    <div class="sec">¿Cómo te llamas?</div><input class="field" id="oName" placeholder="Tu nombre (opcional)" value="${esc(O.name)}" autocomplete="given-name">`;
+    right="Empezar";
+  }else if(st===1){
+    title="Sobre ti";body=`<h3>Sexo</h3><div class="muted" style="margin-bottom:12px">Se usa en la fórmula de gasto de energía en reposo.</div>${optList("oSex",[["m","Mujer",""],["h","Hombre",""]],O.sex)}`;
+  }else if(st===2){
+    title="Sobre ti";body=`<h3>Tus datos</h3><div class="muted" style="margin-bottom:12px">Con esto calculo cuánta energía gasta tu cuerpo.</div>
+    <div class="list"><label class="row"><div class="main"><div class="t1">Edad</div></div><input class="inline" id="oAge" inputmode="numeric" value="${O.age}" placeholder="0"><span class="unit">años</span></label>
+    <label class="row"><div class="main"><div class="t1">Estatura</div></div><input class="inline" id="oH" inputmode="numeric" value="${O.height}" placeholder="0"><span class="unit">cm</span></label>
+    <label class="row"><div class="main"><div class="t1">Peso</div></div><input class="inline" id="oW" inputmode="decimal" value="${O.weight}" placeholder="0"><span class="unit">kg</span></label></div>`;
+  }else if(st===3){
+    title="Actividad";body=`<h3>¿Qué tan activa es tu semana?</h3><div class="muted" style="margin-bottom:12px">Sin contar caminar en casa o en el trabajo.</div>${optList("oAct",ACT,O.activity)}`;
+  }else if(st===4){
+    title="Objetivo";body=`<h3>¿Qué quieres lograr?</h3>${optList("oGoal",GOALS,O.goal,true)}
+    ${RATES[O.goal]?`<div class="sec">Ritmo</div>${segHTML("oRate",RATES[O.goal].map(r=>[r[0],r[1]]),O.rate)}<div class="foot" id="oRateD" style="padding:8px 4px 0">${(RATES[O.goal].find(r=>r[0]===O.rate)||RATES[O.goal][0])[2]}</div>`:""}`;
+  }else if(st===5){
+    title="Alimentación";body=`<h3>Estilo de alimentación</h3><div class="muted" style="margin-bottom:12px">Cambia cómo se reparten las calorías entre los macros.</div>${optList("oStyle",STYLES,O.style)}`;
+  }else{
+    const t=calcTargets(O,S.addBurn);title="Tus metas";right=O.edit?"Guardar":"Listo";
+    const act=ACT.find(x=>x[0]===O.activity);const rate=(RATES[O.goal]||[]).find(r=>r[0]===O.rate);
+    body=`<h3>${O.name?esc(String(O.name).split(/\s+/)[0])+", estas":"Estas"} son tus metas</h3>
+    <div class="card result"><div class="big">${fmt(t.kcal)}<small> kcal al día</small></div>
+      <div class="mg"><div><b style="color:var(--green)">${t.p} g</b><span>Proteína</span></div><div><b style="color:var(--orange)">${t.c} g</b><span>Carbohidratos</span></div><div><b style="color:var(--purple)">${t.f} g</b><span>Grasa</span></div><div><b style="color:var(--cyan)">${t.move}</b><span>Activas</span></div></div></div>
+    <div class="sec">Cómo lo calculé</div>
+    <div class="note" style="line-height:1.55">Tu cuerpo gasta unas <b>${fmt(t.bmr)} kcal</b> en reposo (fórmula de Mifflin-St Jeor).
+    ${S.addBurn?`Como sumas tus calorías activas a la meta, tomo una base de poca actividad (<b>${fmt(t.tdee)} kcal</b>) y cada día se agrega lo que quemes.`:`Con actividad ${act?act[1].toLowerCase():""}, tu gasto diario es de unas <b>${fmt(t.tdee)} kcal</b>.`}
+    ${O.goal==="mantener"?"Para mantener tu peso, comes lo mismo que gastas.":`Para ${O.goal==="perder"?"perder grasa":"ganar músculo"} a ritmo ${rate?rate[1].toLowerCase():""}, ajusté ${Math.round(Math.abs(t.adj)*100)}% ${t.adj<0?"menos":"más"}.`}
+    La proteína es de ${t.pkg.toFixed(1)} g por kg${t.bmi>30?" de un peso de referencia":""}, y el resto se reparte según tu estilo.</div>
+    ${t.floored?`<div class="note"><b>Ajusté la meta al mínimo recomendado</b> (${fmt(t.kcal)} kcal). Comer menos que eso por tiempo prolongado no es recomendable sin supervisión.</div>`:""}
+    <div class="foot" style="padding:4px 4px 0">Son estimaciones de referencia. Puedes ajustar cada número en Ajustes. Si tienes alguna condición médica o estás embarazada, consulta tus metas con tu médico o nutriólogo.</div>`;
+  }
+  openSheet(`${onbDots()}${body}`,{title,left:st===0||(O.edit&&st===1)?(O.edit?"Cancelar":"Ahora no"):"Atrás",right,onLeft:()=>{
+      if(st===0||(O.edit&&st===1)){if(!O.edit){try{localStorage.setItem("macros-onb-skip","1")}catch(e){}}closeSheet();afterOnboarding();return}
+      O.step--;renderOnb()},onRight:onbNext});
+  const nm=document.getElementById("oName");if(nm)nm.oninput=e=>{O.name=e.target.value};
+  bindOpts("oSex",v=>{O.sex=v;setTimeout(onbNext,180)});
+  bindOpts("oAct",v=>{O.activity=v;setTimeout(onbNext,180)});
+  bindOpts("oGoal",v=>{O.goal=v;if(!RATES[v]){setTimeout(onbNext,180)}else{if(!(RATES[v].find(r=>r[0]===O.rate)))O.rate="medio";renderOnb()}});
+  bindSeg("oRate",v=>{O.rate=v;const d=document.getElementById("oRateD");if(d)d.textContent=RATES[O.goal].find(r=>r[0]===v)[2]});
+  bindOpts("oStyle",v=>{O.style=v;setTimeout(onbNext,180)});
+  ["oAge","oH","oW"].forEach(id=>{const el=document.getElementById(id);if(el){el.oninput=()=>{O.age=num($("#oAge").value)||"";O.height=num($("#oH").value)||"";O.weight=num($("#oW").value)||""};el.onfocus=()=>el.select()}});
+}
+function onbNext(){
+  const st=O.step;
+  if(st===1&&!O.sex){toast("Elige una opción");return}
+  if(st===2){
+    const a=num(O.age),h=num(O.height),w=num(O.weight);
+    if(a<14||a>100){toast("Revisa tu edad");return}
+    if(h<120||h>230){toast("Revisa tu estatura en centímetros");return}
+    if(w<30||w>300){toast("Revisa tu peso en kilos");return}
+  }
+  if(st===4&&!O.goal){toast("Elige un objetivo");return}
+  if(st<ONB_STEPS){O.step++;renderOnb();return}
+  // save
+  const t=calcTargets(O,S.addBurn);
+  const prev=S.profile||{};
+  S.profile={name:String(O.name||"").trim(),sex:O.sex,age:num(O.age),height:num(O.height),weight:num(O.weight),activity:O.activity,goal:O.goal,rate:O.rate,style:O.style,done:true,calcWeight:num(O.weight),updated:Date.now()};
+  S.goals={kcal:t.kcal,p:t.p,c:t.c,f:t.f,move:t.move};S.weight=num(O.weight);
+  logWeight(num(O.weight),true);
+  saveSettings();markSettingsDirty();
+  const wasEdit=O.edit;closeSheet();render();toast(wasEdit?"Metas actualizadas":`Listo${firstName()?", "+firstName():""}. Tus metas están listas`);
+  if(!wasEdit||!prev.done)afterOnboarding();
+}
+function afterOnboarding(){if(!S.apiKey)setTimeout(()=>openKeySheet(true),450)}
+
+/* --- weight log --- */
+function logWeight(kg,silent){
+  if(!kg)return;const d=keyOf(new Date()).slice(2);
+  S.weights=(S.weights||[]).filter(x=>x.d!==d);S.weights.push({d,kg:Math.round(kg*10)/10});S.weights.sort((a,b)=>a.d.localeCompare(b.d));
+  if(S.weights.length>400)S.weights=S.weights.slice(-400);
+  if(!silent){saveSettings();markSettingsDirty()}
+}
+function openWeightSheet(){
+  const last=(S.weights||[]).slice(-1)[0];
+  openSheet(`<div class="muted" style="margin:4px 2px 12px">${last?`Último registro: <b style="color:var(--text)">${fmtKg(last.kg)} kg</b> (${esc(dayLabel(dateOfKey("d-"+last.d),false))}).`:"Registra tu peso para ver tu tendencia."} Para comparar mejor, pésate a la misma hora, de preferencia en la mañana.</div>
+  <input class="field num" id="wKg" inputmode="decimal" placeholder="Peso en kg" value="${last?last.kg:(S.weight||"")}">`,
+  {title:"Registrar peso",right:"Guardar",onRight:()=>{
+    const kg=num($("#wKg").value);if(kg<30||kg>300){toast("Revisa el peso en kilos");return}
+    logWeight(kg);S.weight=kg;
+    const pr=S.profile;
+    if(pr&&pr.done){pr.weight=kg;saveSettings();
+      if(Math.abs(kg-num(pr.calcWeight||pr.weight))>=1){offerRecalc();return}}
+    closeSheet();render();toast("Peso guardado");
+  }});
+  setTimeout(()=>{const t=$("#wKg");if(t){t.focus();t.select()}},300);
+}
+function offerRecalc(){
+  const t=calcTargets(S.profile,S.addBurn),g=S.goals;
+  openSheet(`<h3 style="margin-top:2px">¿Actualizar tus metas?</h3>
+  <div class="muted" style="margin-bottom:12px">Tu peso cambió desde que se calcularon tus metas. Con tu peso actual quedarían así:</div>
+  <div class="list">${[["Calorías","kcal",g.kcal,t.kcal],["Proteína","p",g.p,t.p],["Carbohidratos","c",g.c,t.c],["Grasa","f",g.f,t.f]].map(([n,k,a,b])=>`<div class="row"><div class="main"><div class="t1">${n}</div></div><div class="side num">${fmt(a)} → <b style="color:var(--text)">${fmt(b)}</b> ${k==="kcal"?"kcal":"g"}</div></div>`).join("")}</div>
+  <div class="btns"><button class="btn gray" id="rcNo">Ahora no</button><button class="btn blue" id="rcYes">Actualizar</button></div>`);
+  $("#rcNo").onclick=()=>{closeSheet();render();toast("Peso guardado")};
+  $("#rcYes").onclick=()=>{S.goals={kcal:t.kcal,p:t.p,c:t.c,f:t.f,move:S.goals.move||t.move};S.profile.calcWeight=S.profile.weight;saveSettings();markSettingsDirty();closeSheet();render();toast("Metas actualizadas")};
+}
+
+/* ---------- cloud backup ----------
+   Uses the same private GitHub repo and key as the Apple Watch sync (macro-datos).
+   Layout:  respaldo/AAAA-MM.json  one file per month with that month's days (meals, workouts, activity)
+            respaldo/ajustes.json  goals, profile and weight log (never the Gemini or GitHub keys)
+   Only months that changed are uploaded, a few seconds after the change. */
+const CLOUD_DIR="respaldo";
+let cloud={dirty:[],settingsDirty:false,shas:{},last:0,auto:true,error:""};
+async function loadCloudState(){try{const c=await DB.get("cloud");if(c)cloud={...cloud,...c}}catch(e){}}
+function saveCloudState(){return DB.set("cloud",cloud).catch(()=>{})}
+const monthOf=k=>k.slice(2,9);
+function markDirty(dayKey){const m=monthOf(dayKey);if(!cloud.dirty.includes(m))cloud.dirty.push(m);saveCloudState();scheduleBackup()}
+function markSettingsDirty(){cloud.settingsDirty=true;saveCloudState();scheduleBackup()}
+let backupTimer=null,backingUp=null;
+function scheduleBackup(delay){if(!ghReady()||cloud.auto===false)return;clearTimeout(backupTimer);backupTimer=setTimeout(()=>backupNow(false),delay??12000)}
+async function ghSha(path){
+  try{const j=await (await gh(`/repos/${S.gh.owner}/${S.gh.repo}/contents/${path}`)).json();return j.sha||null}
+  catch(e){if(e.status===404)return null;throw e}
+}
+async function ghPut(path,text){
+  let sha=cloud.shas[path];
+  for(let i=0;i<2;i++){
+    try{
+      const r=await (await gh(`/repos/${S.gh.owner}/${S.gh.repo}/contents/${path}`,{method:"PUT",body:JSON.stringify({message:"respaldo "+path,content:b64(text),...(sha?{sha}:{})})})).json();
+      cloud.shas[path]=r.content&&r.content.sha;return;
+    }catch(e){if((e.status===409||e.status===422)&&i===0){sha=await ghSha(path);continue}throw e}
+  }
+}
+function settingsPayload(){return{app:"macros",tipo:"ajustes",guardado:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights||[],addBurn:S.addBurn,weight:S.weight}}
+async function backupNow(full){
+  if(!ghReady())return{ok:false,reason:"nogh"};
+  if(backingUp)return backingUp;
+  clearTimeout(backupTimer);
+  backingUp=(async()=>{
+    try{
+      const all=await DB.all();
+      const dayKeys=Object.keys(all).filter(k=>/^d-\d{4}-\d{2}-\d{2}$/.test(k));
+      const everything=full||!cloud.last;
+      if(!cloud.last){
+        // first backup from this phone: if the cloud already has a backup and this phone has no records,
+        // do not overwrite it (the restore offer handles that case)
+        const existing=await listCloud();existing.forEach(f=>{cloud.shas[`${CLOUD_DIR}/${f.name}`]=f.sha});
+        if(existing.length&&!dayKeys.length)return{ok:false,reason:"restore-first"};
+      }
+      const months=everything?[...new Set(dayKeys.map(monthOf))].sort():[...cloud.dirty];
+      for(const m of months){
+        const days={};dayKeys.filter(k=>monthOf(k)===m).forEach(k=>{days[k]=all[k]});
+        await ghPut(`${CLOUD_DIR}/${m}.json`,JSON.stringify({app:"macros",tipo:"mes",mes:m,days}));
+        cloud.dirty=cloud.dirty.filter(x=>x!==m);
+      }
+      if(everything||cloud.settingsDirty){await ghPut(`${CLOUD_DIR}/ajustes.json`,JSON.stringify(settingsPayload()));cloud.settingsDirty=false}
+      cloud.last=Date.now();cloud.error="";await saveCloudState();
+      return{ok:true,months:months.length};
+    }catch(e){
+      cloud.error=e.status===401?"La clave de GitHub caducó o no es válida":e.status===403||e.status===404?"La clave no tiene acceso al repositorio de datos":"Sin conexión, se reintentará";
+      await saveCloudState();return{ok:false,reason:"err"};
+    }finally{backingUp=null;refreshCloudStatus()}
+  })();
+  return backingUp;
+}
+/* merge two versions of the same day: nothing is lost, local wins on conflicts */
+function mergeDay(cur,v){
+  cur=cur||{};v=v||{};
+  const ids=new Set((cur.entries||[]).map(x=>x.id)),wids=new Set((cur.workouts||[]).map(x=>x.id));
+  const out={...v,...cur,entries:[...(cur.entries||[]),...(v.entries||[]).filter(x=>!ids.has(x.id))],workouts:[...(cur.workouts||[]),...(v.workouts||[]).filter(x=>!wids.has(x.id))]};
+  if(!cur.burn&&v.burn)out.burn=v.burn;
+  return out;
+}
+async function listCloud(){
+  try{const l=await (await gh(`/repos/${S.gh.owner}/${S.gh.repo}/contents/${CLOUD_DIR}`)).json();return (Array.isArray(l)?l:[]).filter(f=>f.type==="file"&&/\.json$/.test(f.name))}
+  catch(e){if(e.status===404)return [];throw e}
+}
+async function restoreFromCloud(){
+  const files=await listCloud();let days=0,settings=false;
+  for(const f of files){
+    const txt=await (await gh(`/repos/${S.gh.owner}/${S.gh.repo}/contents/${CLOUD_DIR}/${encodeURIComponent(f.name)}`,{accept:"application/vnd.github.raw+json"})).text();
+    let data;try{data=JSON.parse(txt)}catch(e){continue}
+    cloud.shas[`${CLOUD_DIR}/${f.name}`]=f.sha;
+    if(!data||data.app!=="macros")continue;
+    if(data.tipo==="mes"&&data.days){
+      for(const [k,v] of Object.entries(data.days)){if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v)continue;await DB.set(k,mergeDay(await DB.get(k),v));days++}
+    }else if(data.tipo==="ajustes"){
+      if(data.goals)S.goals={...DEFAULT_GOALS,...data.goals};
+      if(data.profile&&(!S.profile||!S.profile.done))S.profile=data.profile;
+      if(Array.isArray(data.weights)){const m={};[...(data.weights||[]),...(S.weights||[])].forEach(w=>{m[w.d]=w});S.weights=Object.values(m).sort((a,b)=>a.d.localeCompare(b.d))}
+      if(typeof data.addBurn==="boolean")S.addBurn=data.addBurn;
+      if(data.weight&&!S.weight)S.weight=data.weight;
+      settings=true;
+    }
+  }
+  if(settings)await saveSettings();
+  cloud.last=cloud.last||Date.now();await saveCloudState();
+  S.week={};await loadDay();
+  return{files:files.length,days,settings};
+}
+/* On a new or wiped phone: if there are no local records but the cloud has some, offer to bring them back. */
+async function checkRestoreOffer(force){
+  if(!ghReady())return;
+  try{
+    const all=await DB.all();if(Object.keys(all).some(k=>k.startsWith("d-")))return;
+    const files=await listCloud();if(!files.length)return;
+    if(sheetOpen()&&!force)return;
+    openSheet(`<div class="hero-big" style="color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,transparent)">${ic("down")}</div>
+    <h3 style="text-align:center">Encontré tus registros en la nube</h3>
+    <div class="muted" style="text-align:center;margin-bottom:16px">Este iPhone no tiene registros, pero hay un respaldo con ${files.length} archivo${files.length>1?"s":""}. ¿Lo restauro?</div>
+    <button class="btn blue" id="roYes">Restaurar mis registros</button><button class="btn gray" style="margin-top:10px" id="roNo">Empezar de cero</button>`);
+    $("#roNo").onclick=closeSheet;
+    $("#roYes").onclick=async()=>{const b=$("#roYes");b.disabled=true;b.innerHTML='<span class="spin"></span>Restaurando';
+      try{const r=await restoreFromCloud();closeSheet();render();toast(`Restaurados ${r.days} días`)}catch(e){b.disabled=false;b.textContent="Reintentar";toast("No pude restaurar. Revisa tu conexión.")}};
+  }catch(e){}
+}
+function cloudStatusText(){
+  if(!ghReady())return "Sin conectar";
+  if(cloud.error)return cloud.error;
+  if(backingUp)return "Respaldando…";
+  if(cloud.dirty.length||cloud.settingsDirty)return cloud.auto===false?"Hay cambios sin respaldar":"Cambios pendientes, se respaldan en segundos";
+  return cloud.last?"Último respaldo "+ago(cloud.last):"Aún sin respaldo";
+}
+function refreshCloudStatus(){["cloudT2","cloudRowT2"].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=cloudStatusText()})}
+function openCloudSheet(){
+  if(!ghReady()){
+    openSheet(`<div class="hero-big" style="color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,transparent)">${ic("up")}</div>
+    <h3 style="text-align:center">Respaldo en la nube</h3>
+    <div class="muted" style="text-align:center;margin-bottom:16px">Guarda tus comidas, entrenamientos, metas y peso en tu repositorio privado de GitHub, el mismo que usa el Apple Watch. Si pierdes el teléfono o borras la app, los recuperas.</div>
+    <button class="btn blue" id="cbGo">Conectar GitHub (pasos 1 y 2)</button><button class="btn gray" style="margin-top:10px" id="cbNo">Ahora no</button>`);
+    $("#cbGo").onclick=openHealthSetup;$("#cbNo").onclick=closeSheet;return;
+  }
+  openSheet(`<div class="muted" style="margin:4px 2px 12px">Tus registros se guardan en <b style="color:var(--text)">${esc(S.gh.owner)}/${esc(S.gh.repo)}</b>, que es privado. Las claves de Gemini y GitHub nunca se suben.</div>
+  <div class="list">
+    <div class="row"><div class="main"><div class="t1">Estado</div><div class="t2 wrap" id="cloudT2">${esc(cloudStatusText())}</div></div></div>
+    <label class="row"><div class="main"><div class="t1">Respaldo automático</div><div class="t2 wrap">Unos segundos después de cada cambio</div></div><span class="switch"><input type="checkbox" id="cbAuto" ${cloud.auto!==false?"checked":""}><i></i></span></label>
+  </div>
+  <div class="btns"><button class="btn gray" id="cbNow">${ic("up")}Respaldar ahora</button><button class="btn gray" id="cbRestore">${ic("down")}Restaurar</button></div>
+  <div class="foot" style="padding:10px 4px 0">Restaurar no borra nada de este iPhone: combina lo que hay en la nube con lo que ya tienes.</div>`,{title:"Respaldo en la nube",left:"Cerrar",right:""});
+  $("#cbAuto").onchange=e=>{cloud.auto=e.target.checked;saveCloudState();if(cloud.auto)scheduleBackup(1000);refreshCloudStatus()};
+  $("#cbNow").onclick=async()=>{const b=$("#cbNow");b.disabled=true;b.innerHTML='<span class="spin"></span>Respaldando';const r=await backupNow(true);b.disabled=false;b.innerHTML=ic("up")+"Respaldar ahora";toast(r.ok?"Respaldo completo":"No se pudo respaldar")};
+  $("#cbRestore").onclick=async()=>{const b=$("#cbRestore");b.disabled=true;b.innerHTML='<span class="spin"></span>Restaurando';
+    try{const r=await restoreFromCloud();toast(r.files?`Restaurados ${r.days} días`:"Todavía no hay respaldo en la nube");render()}catch(e){toast("No pude restaurar. Revisa tu conexión.")}
+    b.disabled=false;b.innerHTML=ic("down")+"Restaurar"};
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&(cloud.dirty.length||cloud.settingsDirty)&&cloud.auto!==false)backupNow(false)});
 
 boot();
 })();

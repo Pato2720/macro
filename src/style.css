@@ -252,6 +252,37 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .item .btn.primary{background:var(--blue)}
 .item>b{font-size:var(--fs)}
 
+/* onboarding */
+.dots{display:flex;justify-content:center;gap:6px;margin:2px 0 16px}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--fill);transition:background .25s,width .25s}
+.dots i.done{background:#636366}
+.dots i.on{background:var(--red);width:20px;border-radius:4px}
+.hero-big{width:76px;height:76px;border-radius:24px;margin:6px auto 14px;display:grid;place-items:center;background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.hero-big .ic{width:44px;height:44px}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card2);border-radius:14px;padding:14px;min-height:56px;box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .2s,background .2s,transform .15s}
+.opt:active{transform:scale(.98)}
+.opt .oi{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--fill);color:var(--text);flex:none}
+.opt .ot{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.opt .ot b{font-size:var(--fs);font-weight:600}
+.opt .ot span{font-size:var(--fs-sm);color:var(--sec);line-height:1.3}
+.opt .ok-mark{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:transparent;flex:none;transition:.2s}
+.opt .ok-mark .ic{width:15px;height:15px}
+.opt.on{box-shadow:inset 0 0 0 1.5px var(--red);background:color-mix(in srgb,var(--red) 10%,var(--card2))}
+.opt.on .ok-mark{background:var(--red);color:#fff}
+.opt.on .oi{background:color-mix(in srgb,var(--red) 22%,transparent);color:var(--red)}
+.card.result{background:var(--card2);text-align:center;padding:18px 12px}
+.card.result .big{font-family:var(--round);font-size:clamp(38px,12vw,50px);font-weight:600;color:var(--red);line-height:1.05}
+.card.result .big small{display:block;font-size:var(--fs-sm);color:var(--sec);font-weight:500;margin-top:4px}
+.card.result .mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:16px}
+.card.result .mg b{display:block;font-family:var(--round);font-size:clamp(16px,4.8vw,20px);font-weight:600}
+.card.result .mg span{font-size:11px;color:var(--sec);font-weight:600;text-transform:uppercase;letter-spacing:.01em}
+.hint{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:var(--fs-sm);color:var(--sec)}
+.hint .ic{width:17px;height:17px;color:var(--green);flex:none}
+.hint b{color:var(--text);font-weight:600}
+/* a sheet that is sliding away never blocks taps on what is behind it */
+.sheet:not(.on){pointer-events:none}
+
 /* ---------- motion ---------- */
 circle[data-arc]{transition:stroke-dasharray 1s cubic-bezier(.22,.9,.25,1)}
 .bar i{transition:width .9s cubic-bezier(.22,.9,.25,1)}

@@ -63,7 +63,7 @@ async function mergeSalud(days){
     if(d.workouts.length||!old.length){
       const keep=(day.workouts||[]).filter(w=>w.source!=="salud");
       day.workouts=keep.concat(d.workouts.map((w,i)=>({id:"s"+i+"-"+uid(),ts:i,type:guessType(w.name),name:w.name,min:w.min,kcal:w.kcal,source:"salud"})));mod=true}
-    if(mod){day.date=k.slice(2);await DB.set(k,day);S.week[k]=day;if(isCur)S.day=day;changed++}
+    if(mod){day.date=k.slice(2);await DB.set(k,day);markDirty(k);S.week[k]=day;if(isCur)S.day=day;changed++}
   }
   return changed;
 }

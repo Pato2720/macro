@@ -29,8 +29,8 @@ function openHealthSetup(){
   const repoUrl="https://github.com/new?name=macro-datos&visibility=private&description="+encodeURIComponent("Datos de Apple Salud para la app Macros");
   const tokUrl="https://github.com/settings/personal-access-tokens/new?name="+encodeURIComponent("Macros Salud")+"&description="+encodeURIComponent("Sube y lee datos de Apple Salud en macro-datos")+"&expires_in=366&contents=write";
   const putUrl=`https://api.github.com/repos/${owner||"TU_USUARIO"}/${repo}/contents/salud/`;
-  openSheet(`<h3>Conectar Apple Salud</h3>
-  <div class="muted" style="margin-bottom:12px">Se configura una sola vez. Después tu Apple Watch se sincroniza solo, sin tocar nada.</div>
+  openSheet(`<h3>Conexión privada</h3>
+  <div class="muted" style="margin-bottom:12px">Se configura una sola vez. Los pasos 1 y 2 activan el respaldo en la nube. Los pasos 3 y 4 hacen que tu Apple Watch se sincronice solo.</div>
   <div class="item"><b>1 · Crea el lugar donde se guardan tus datos</b>
     <div class="muted" style="margin:6px 0 10px">Se abre GitHub con todo lleno. Solo toca <b>Create repository</b>.</div>
     <a class="btn ghost" style="text-decoration:none;height:44px" href="${repoUrl}" target="_blank" rel="noopener">Crear repositorio privado</a></div>
@@ -84,7 +84,7 @@ function openHealthSetup(){
       const put=await (await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"PUT",body:JSON.stringify({message:"prueba",content:b64("ok")})},t)).json();
       try{await gh(`/repos/${ow}/${rp}/contents/prueba.txt`,{method:"DELETE",body:JSON.stringify({message:"prueba",sha:put.content.sha})},t)}catch(e){}
       S.gh={...(S.gh||{}),token:t,owner:ow,repo:rp,error:""};await saveSettings();
-      render();openHealthSetup();toast("Conectado a GitHub");syncHealth(true);
+      render();openHealthSetup();toast("Conectado a GitHub");syncHealth(true);setTimeout(()=>checkRestoreOffer(true),600);
     }catch(e){
       st.textContent=e.status===401?"Esa clave no es válida.":e.status===404?"No encuentro el repositorio macro-datos, o la clave no tiene acceso a él (revisa el paso 2).":e.status===403?"La clave no tiene permiso de escritura (Contents: Read and write).":"No pude conectar con GitHub.";
     }

@@ -7,15 +7,25 @@ async function boot(){
     navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
   }
   paintIcons(document.getElementById("tabbar"));
-  document.querySelectorAll(".tab[data-tab]").forEach(b=>b.onclick=()=>go(b.dataset.tab));
-  $("#btnAdd").onclick=openAddSheet;
+  // Tabs react on touchend instead of click: iOS drops the click when the tap lands while a list is still
+  // gliding or a sheet is still animating, which made the bar feel stuck. Mouse clicks still work.
+  const tb=$("#tabbar");let tStart=null;
+  const activate=b=>{if(b.id==="btnAdd")openAddSheet();else go(b.dataset.tab)};
+  tb.addEventListener("touchstart",e=>{const b=e.target.closest(".tab");if(!b){tStart=null;return}const t=e.touches[0];tStart={b,x:t.clientX,y:t.clientY}},{passive:true});
+  tb.addEventListener("touchend",e=>{const s=tStart;tStart=null;if(!s)return;const t=e.changedTouches[0];
+    if(Math.hypot(t.clientX-s.x,t.clientY-s.y)>16)return;e.preventDefault();activate(s.b)},{passive:false});
+  tb.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>activate(b)));
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight);S.gh=s.gh||null}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
+  await loadCloudState();
   await loadDay();
   syncHealth(true);
-  if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
+  let skip=false;try{skip=localStorage.getItem("macros-onb-skip")==="1"}catch(e){}
+  if(!(S.profile&&S.profile.done)&&!skip)setTimeout(()=>openOnboarding(false),500);
+  else if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
+  if(ghReady()){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
-function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh})}
+function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights})}
 function weekOf(d){const x=startOfDay(d);const dow=(x.getDay()+6)%7;const mon=addDays(x,-dow);return [...Array(7)].map((_,i)=>addDays(mon,i))}
 async function loadDay(){
   const k=keyOf(S.date);
@@ -28,7 +38,7 @@ async function loadDay(){
 async function saveDay(){
   const k=keyOf(S.date);
   S.day.date=k.slice(2);S.week[k]=S.day;render();
-  try{await DB.set(k,S.day)}catch(e){toast("No se pudo guardar")}
+  try{await DB.set(k,S.day);markDirty(k)}catch(e){toast("No se pudo guardar")}
 }
 function go(tab){if(tab!==S.tab)S.anim="tab";S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();window.scrollTo(0,0)}
 function setDate(d){d=startOfDay(d);if(keyOf(d)!==keyOf(S.date))S.anim=d<S.date?"fromLeft":"fromRight";S.date=d;loadDay()}
@@ -74,9 +84,10 @@ function weekStrip(){
     return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(34,[{frac:rings[0],color:css("--red")},{frac:rings[1],color:css("--green")},{frac:rings[2],color:css("--cyan")}],"w"+k)}</button>`}).join("")}
   <button class="nav" id="wNext" aria-label="Semana siguiente" ${canNext?"":"disabled"}>${ic("chevR")}</button></div>`;
 }
-function headDate(title,extra){
+function headDate(title,extra,greet){
   const d=S.date.toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"});
-  return `<div class="head"><div><div class="eyebrow">${esc(isToday(S.date)?d:dayLabel(S.date,true))}</div><div class="lt">${title}</div></div>${extra||""}</div>`;
+  const n=greet&&isToday(S.date)?firstName():"";
+  return `<div class="head"><div><div class="eyebrow">${n?`Hola, ${esc(n)} · `:""}${esc(isToday(S.date)?d:dayLabel(S.date,true))}</div><div class="lt">${title}</div></div>${extra||""}</div>`;
 }
 function installBanner(){
   const standalone=window.navigator.standalone||matchMedia("(display-mode: standalone)").matches;
@@ -98,14 +109,19 @@ function viewHoy(){
       <div class="main"><div class="t1">${esc(e.name||"Comida")}</div><div class="t2 num">P ${r0(tt.p)} · C ${r0(tt.c)} · G ${r0(tt.f)}</div></div><div class="val">${fmt(tt.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`}).join("")
     :`<div class="card empty"><div class="hero">${ic("camera")}</div><div class="t">${isToday(S.date)?"Aún no registras comidas hoy":"Sin comidas este día"}</div><div class="d">Toma una foto de tu plato y la IA calcula las calorías y los macros por ti.</div><button class="btn primary" id="emptyScan">${ic("camera")}Escanear comida</button></div>`;
   const ws=(S.day.workouts||[]);
-  return `${headDate("Resumen")}${installBanner()}${weekStrip()}<div class="dz">
+  const goal=S.profile&&S.profile.done?S.profile.goal:"";
+  const leftLbl=goal==="ganar"?(left>0?"Te faltan para tu meta":"Superaste tu meta por"):(left>=0?"Te quedan":"Te pasaste por");
+  const pLeft=g.p-t.p;
+  const hint=(S.day.entries||[]).length&&pLeft>5&&isToday(S.date)?`<div class="hint">${ic("info")}<span>Te faltan <b>${fmt(pLeft)} g de proteína</b> para tu meta de hoy.</span></div>`:"";
+  return `${headDate("Resumen","",true)}${installBanner()}${weekStrip()}<div class="dz">
   <div class="card tap" id="ringCard"><div class="rings">${rings}
     <div class="legend">
       <div><div class="k">Calorías</div><div class="v" style="color:var(--red)">${cnt("eat",t.kcal)}/${cnt("tgt",target)}<small> KCAL</small></div></div>
       <div><div class="k">Proteína</div><div class="v" style="color:var(--green)">${cnt("pro",t.p)}/${fmt(g.p)}<small> G</small></div></div>
       <div><div class="k">Activas</div><div class="v" style="color:var(--cyan)">${cnt("brn",burned)}/${fmt(g.move)}<small> KCAL</small></div></div>
     </div></div>
-    <div class="remain"><span>${left>=0?"Te quedan":"Te pasaste por"}</span><b>${cnt("left",Math.abs(left))} kcal</b></div>
+    <div class="remain"><span>${leftLbl}</span><b>${cnt("left",Math.abs(left))} kcal</b></div>
+    ${hint}
   </div>
   <div class="card bars">${macro("p","Proteína","--green")}${macro("c","Carbohidratos","--orange")}${macro("f","Grasa","--purple")}</div>
   <div class="h2">Comidas${any?`<button class="link" id="addMeal">Agregar</button>`:""}</div>
@@ -169,22 +185,45 @@ async function loadTrends(){
   el.innerHTML=card("kcal","Calorías consumidas","kcal",css("--red"),S.goals.kcal,null,`Promedio en ${logged.length} día${logged.length===1?"":"s"} con registros`)
    +card("p","Proteína","g",css("--green"),S.goals.p,null,"Promedio diario")
    +card("act","Calorías activas","kcal",css("--cyan"),S.goals.move,actRows,`Promedio en ${actRows.length} día${actRows.length===1?"":"s"} con actividad`)
+   +weightCard(days)
    +`<div class="foot">La línea punteada es tu meta. Los promedios solo cuentan los días con registros.</div>`;
   el.classList.remove("a-tab");void el.offsetWidth;if(!REDUCE)el.classList.add("a-tab");
+  const tw=document.getElementById("trWeight");if(tw)tw.onclick=openWeightSheet;
   animateIn(el);
+}
+function weightCard(days){
+  const ws=(S.weights||[]);const from=keyOf(days[0]).slice(2);
+  const pts=ws.filter(w=>w.d>=from);const last=ws.slice(-1)[0];
+  if(!last)return `<div class="card trend"><div class="k" style="color:var(--orange)">Peso</div><div class="sub" style="margin:6px 0 12px">Registra tu peso para ver tu tendencia.</div><button class="btn gray" id="trWeight">${ic("scale")}Registrar peso</button></div>`;
+  const first=pts[0]||last,diff=Math.round((last.kg-first.kg)*10)/10;
+  let chart="";
+  if(pts.length>=2){
+    const W=300,H=100,n=days.length,idx=w=>days.findIndex(d=>keyOf(d).slice(2)===w.d);
+    const lo=Math.min(...pts.map(p=>p.kg))-0.5,hi=Math.max(...pts.map(p=>p.kg))+0.5;
+    const xy=pts.map(p=>[((idx(p)+0.5)/n)*W,H-((p.kg-lo)/(hi-lo))*H]);
+    chart=`<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:100px"><polyline points="${xy.map(p=>p.join(",")).join(" ")}" fill="none" stroke="${css("--orange")}" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  }
+  return `<div class="card trend"><div class="k" style="color:var(--orange)">Peso</div><div class="avg">${fmtKg(last.kg)}<small>kg</small></div>
+  <div class="sub">${pts.length>=2?`${diff>0?"+":""}${fmtKg(diff)} kg en este periodo`:"Registra más días para ver la línea"}</div>${chart}
+  <button class="btn gray" style="margin-top:12px" id="trWeight">${ic("scale")}Registrar peso</button></div>`;
 }
 function viewAjustes(){
   const g=S.goals;
   const row=(id,label,val,unit)=>`<label class="row"><div class="main"><div class="t1">${label}</div></div><input class="inline" id="${id}" inputmode="numeric" value="${val||""}" placeholder="0"><span class="unit">${unit}</span></label>`;
+  const pr=S.profile,lw=(S.weights||[]).slice(-1)[0];
   return `<div class="head"><div><div class="eyebrow">Macros</div><div class="lt">Ajustes</div></div></div>
+  <div class="sec">Tu perfil</div>
+  <div class="list icons">
+    <button class="row" id="pEdit"><div class="badgeic" style="background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)">${ic("user")}</div><div class="main"><div class="t1">${esc(pr&&pr.name?pr.name:"Tu perfil")}</div><div class="t2">${esc(pr&&pr.done?profileSummary(pr):"Completa tu perfil para calcular tus metas")}</div></div>${ic("chevR","chev")}</button>
+    <button class="row" id="pWeight"><div class="badgeic" style="background:color-mix(in srgb,var(--orange) 18%,transparent);color:var(--orange)">${ic("scale")}</div><div class="main"><div class="t1">Registrar peso</div><div class="t2">${lw?`${fmtKg(lw.kg)} kg · ${esc(dayLabel(dateOfKey("d-"+lw.d),false))}`:"Sigue tu progreso en Tendencias"}</div></div>${ic("chevR","chev")}</button>
+  </div>
+  <div class="foot">${pr&&pr.done?"Al editar tu perfil se recalculan tus metas. También puedes ajustarlas a mano abajo.":"Con tu sexo, edad, estatura, peso, actividad y objetivo calculo tus calorías y macros."}</div>
   <div class="sec">Metas diarias</div>
   <div class="list">${row("gK","Calorías",g.kcal,"kcal")}${row("gP","Proteína",g.p,"g")}${row("gC","Carbohidratos",g.c,"g")}${row("gF","Grasa",g.f,"g")}${row("gM","Calorías activas",g.move,"kcal")}</div>
   <div class="foot" id="gSum"></div>
   <div class="list" style="margin-top:12px">
     <label class="row"><div class="main"><div class="t1">Sumar activas a la meta</div><div class="t2 wrap">Si quemas 400, ese día puedes comer 400 más</div></div><span class="switch"><input type="checkbox" id="gBurn" ${S.addBurn?"checked":""}><i></i></span></label>
-    ${row("gW","Peso",S.weight,"kg")}
   </div>
-  <div class="foot">El peso se usa para estimar las calorías de entrenamientos capturados a mano.</div>
   <div class="sec">Conexiones</div>
   <div class="list icons">
     <button class="row" id="sKey"><div class="badgeic" style="background:color-mix(in srgb,var(--purple) 20%,transparent);color:var(--purple)">${ic("sparkle")}</div><div class="main"><div class="t1">Escáner con IA</div><div class="t2">${S.apiKey?"Gemini conectado"+(S.model?" · "+esc(S.model):""):"Falta tu clave de Gemini"}</div></div>${ic("chevR","chev")}</button>
@@ -192,10 +231,11 @@ function viewAjustes(){
   </div>
   <div class="sec">Tus datos</div>
   <div class="list icons">
+    <button class="row" id="bCloud"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("cloud")}</div><div class="main"><div class="t1">Respaldo en la nube</div><div class="t2" id="cloudRowT2">${esc(cloudStatusText())}</div></div>${ic("chevR","chev")}</button>
     <button class="row" id="bExport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("up")}</div><div class="main"><div class="t1">Exportar respaldo</div><div class="t2">Guárdalo en Archivos o iCloud</div></div>${ic("chevR","chev")}</button>
     <button class="row" id="bImport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("down")}</div><div class="main"><div class="t1">Importar respaldo</div><div class="t2">Recupera tus registros</div></div>${ic("chevR","chev")}</button>
   </div>
-  <div class="foot">Tus comidas y metas viven solo en este iPhone. Haz un respaldo de vez en cuando.</div>
+  <div class="foot">${ghReady()?"Tus registros se respaldan solos en tu repositorio privado de GitHub.":"Tus comidas viven en este iPhone. Activa el respaldo en la nube para no perderlas."}</div>
 `;
 }
 function bindView(){
@@ -225,9 +265,10 @@ function bindView(){
   // ajustes
   if(document.getElementById("gK")){
     const sum=()=>{const k=num($("#gP").value)*4+num($("#gC").value)*4+num($("#gF").value)*9;$("#gSum").textContent=`Tus macros suman ${fmt(k)} kcal.`+(Math.abs(k-num($("#gK").value))>150?" Ajusta calorías o macros para que coincidan.":"")};
-    let tm;const save=()=>{clearTimeout(tm);tm=setTimeout(async()=>{S.goals={kcal:num($("#gK").value)||DEFAULT_GOALS.kcal,p:num($("#gP").value),c:num($("#gC").value),f:num($("#gF").value),move:num($("#gM").value)||DEFAULT_GOALS.move};S.weight=num($("#gW").value);await saveSettings()},400)};
-    ["gK","gP","gC","gF","gM","gW"].forEach(id=>{const el=document.getElementById(id);el.oninput=()=>{sum();save()};el.onfocus=()=>el.select()});sum();
-    $("#gBurn").onchange=async e=>{S.addBurn=e.target.checked;await saveSettings()};
+    let tm;const save=()=>{clearTimeout(tm);tm=setTimeout(async()=>{S.goals={kcal:num($("#gK").value)||DEFAULT_GOALS.kcal,p:num($("#gP").value),c:num($("#gC").value),f:num($("#gF").value),move:num($("#gM").value)||DEFAULT_GOALS.move};await saveSettings();markSettingsDirty()},400)};
+    ["gK","gP","gC","gF","gM"].forEach(id=>{const el=document.getElementById(id);el.oninput=()=>{sum();save()};el.onfocus=()=>el.select()});sum();
+    $("#gBurn").onchange=async e=>{S.addBurn=e.target.checked;await saveSettings();markSettingsDirty()};
+    on("pEdit",()=>openOnboarding(!!(S.profile&&S.profile.done)));on("pWeight",openWeightSheet);on("bCloud",openCloudSheet);
     on("sKey",()=>openKeySheet(false));on("sWatch",openHealthSetup);
     on("bExport",exportBackup);on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
   }

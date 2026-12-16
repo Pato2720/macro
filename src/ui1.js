@@ -24,6 +24,10 @@ const P={
   down:'<path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  scale:'<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8.3 9.8a5.2 5.2 0 0 1 7.4 0L12 13z"/>',
+  cloud:'<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/>',
   target:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   // meals
   desayuno:'<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 5v4M5.6 10.6l1.8 1.4M18.4 10.6l-1.8 1.4"/>',
@@ -50,7 +54,7 @@ function paintIcons(root){(root||document).querySelectorAll("[data-ic]").forEach
 const MEALS=[["desayuno","Desayuno","--orange"],["comida","Comida","--yellow"],["cena","Cena","--indigo"],["colacion","Colación","--mint"]];
 const DEFAULT_GOALS={kcal:2000,p:120,c:220,f:65,move:500};
 const API="https://generativelanguage.googleapis.com/v1beta";
-const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:true,weight:0,gh:null,tab:"hoy",trendRange:7};
+const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:true,weight:0,gh:null,profile:null,weights:[],tab:"hoy",trendRange:7};
 try{const t=localStorage.getItem("macros-tab");if(t)S.tab=t}catch(e){}
 
 function startOfDay(d){const x=new Date(d);x.setHours(0,0,0,0);return x}
