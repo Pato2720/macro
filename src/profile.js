@@ -98,7 +98,7 @@ function renderOnb(){
       if(atStart){if(O.edit)closeSheet();return}
       O.step--;renderOnb()},onRight:onbNext});
   const nm=document.getElementById("oName");if(nm)nm.oninput=e=>{O.name=e.target.value};
-  bindOpts("oSex",v=>{O.sex=v;setTimeout(onbNext,180)});
+  bindOpts("oSex",v=>{O.sex=v});
   bindOpts("oAct",v=>{O.activity=v;setTimeout(onbNext,180)});
   bindOpts("oGoal",v=>{O.goal=v;if(!RATES[v]){setTimeout(onbNext,180)}else{if(!(RATES[v].find(r=>r[0]===O.rate)))O.rate="medio";renderOnb()}});
   bindSeg("oRate",v=>{O.rate=v;const d=document.getElementById("oRateD");if(d)d.textContent=RATES[O.goal].find(r=>r[0]===v)[2]});
