@@ -188,24 +188,18 @@ async function loadTrends(){
    +weightCard(days)
    +`<div class="foot">La línea punteada es tu meta. Los promedios solo cuentan los días con registros.</div>`;
   el.classList.remove("a-tab");void el.offsetWidth;if(!REDUCE)el.classList.add("a-tab");
-  const tw=document.getElementById("trWeight");if(tw)tw.onclick=openWeightSheet;
+  const tw=document.getElementById("trWeight");if(tw)tw.onclick=()=>openWeightSheet();const th=document.getElementById("trWHist");if(th)th.onclick=openWeightHistory;
   animateIn(el);
 }
 function weightCard(days){
-  const ws=(S.weights||[]);const from=keyOf(days[0]).slice(2);
-  const pts=ws.filter(w=>w.d>=from);const last=ws.slice(-1)[0];
+  const ws=(S.weights||[]);const last=ws.slice(-1)[0];
   if(!last)return `<div class="card trend"><div class="k" style="color:var(--orange)">Peso</div><div class="sub" style="margin:6px 0 12px">Registra tu peso para ver tu tendencia.</div><button class="btn gray" id="trWeight">${ic("scale")}Registrar peso</button></div>`;
-  const first=pts[0]||last,diff=Math.round((last.kg-first.kg)*10)/10;
-  let chart="";
-  if(pts.length>=2){
-    const W=300,H=100,n=days.length,idx=w=>days.findIndex(d=>keyOf(d).slice(2)===w.d);
-    const lo=Math.min(...pts.map(p=>p.kg))-0.5,hi=Math.max(...pts.map(p=>p.kg))+0.5;
-    const xy=pts.map(p=>[((idx(p)+0.5)/n)*W,H-((p.kg-lo)/(hi-lo))*H]);
-    chart=`<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:100px"><polyline points="${xy.map(p=>p.join(",")).join(" ")}" fill="none" stroke="${css("--orange")}" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-  }
+  const from=keyOf(days[0]).slice(2),pts=ws.filter(w=>w.d>=from);
+  const before=ws.filter(w=>w.d<from).slice(-1)[0],base=before||pts[0]||last,diff=Math.round((last.kg-base.kg)*10)/10;
   return `<div class="card trend"><div class="k" style="color:var(--orange)">Peso</div><div class="avg">${fmtKg(last.kg)}<small>kg</small></div>
-  <div class="sub">${pts.length>=2?`${diff>0?"+":""}${fmtKg(diff)} kg en este periodo`:"Registra más días para ver la línea"}</div>${chart}
-  <button class="btn gray" style="margin-top:12px" id="trWeight">${ic("scale")}Registrar peso</button></div>`;
+  <div class="sub">${pts.length&&(before||pts.length>=2)?`${diff>0?"+":diff<0?"−":""}${fmtKg(Math.abs(diff))} kg en este periodo`:"Registra más días para ver la línea"}</div>
+  ${weightChart(ws,days[0],days[days.length-1],110,days.length===7)}
+  <div class="btns"><button class="btn gray" id="trWHist">${ic("chart")}Historial</button><button class="btn gray" id="trWeight">${ic("scale")}Registrar</button></div></div>`;
 }
 function viewAjustes(){
   const g=S.goals;

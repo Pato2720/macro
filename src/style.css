@@ -347,3 +347,17 @@ button.row,.action-list button{transition:background .15s}
 /* iOS 27 in home-screen mode leaves ~40px under the fixed layer; sheets and the dim layer extend below it so no black band shows */
 .sheet::after{content:"";position:absolute;left:0;right:0;top:calc(100% - 1px);height:200px;background:inherit;pointer-events:none}
 .scrim{bottom:-200px}
+/* weight chart + history */
+.wchart{position:relative;--wg:38px}
+.wchart .chart{width:calc(100% - var(--wg))!important}
+.wchart+.axis{margin-right:38px}
+.wchart .chart{display:block}
+.wdot{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 2px var(--card);pointer-events:none}
+.wlab{position:absolute;right:0;width:34px;text-align:right;line-height:14px;font-size:11px;font-weight:600;color:var(--sec);font-variant-numeric:tabular-nums;pointer-events:none}
+.wstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px;text-align:center}
+.wstats .k{font-size:11px;font-weight:600;color:var(--sec);text-transform:uppercase;letter-spacing:.02em}
+.wstats .v{font-family:var(--round);font-size:clamp(15px,4.4vw,18px);font-weight:600;margin-top:2px;white-space:nowrap}
+.empty .hero.orange{background:color-mix(in srgb,var(--orange) 14%,transparent);color:var(--orange)}
+.field-row{background:var(--card2,#2c2c2e);border-radius:12px;padding:0 14px;min-height:48px}
+input.date{color-scheme:dark;font:inherit;font-size:16px;color:var(--text);background:transparent;border:0;text-align:right;min-width:0}
+.row input.inline.date{width:auto;flex:0 1 auto;max-width:62%;color:var(--text);font-family:var(--font)}

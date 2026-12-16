@@ -129,25 +129,81 @@ function onbNext(){
 function afterOnboarding(){if(!S.apiKey)setTimeout(()=>openKeySheet(true),450)}
 
 /* --- weight log --- */
-function logWeight(kg,silent){
-  if(!kg)return;const d=keyOf(new Date()).slice(2);
+function logWeight(kg,silent,day){
+  if(!kg)return;const d=day||keyOf(new Date()).slice(2);
   S.weights=(S.weights||[]).filter(x=>x.d!==d);S.weights.push({d,kg:Math.round(kg*10)/10});S.weights.sort((a,b)=>a.d.localeCompare(b.d));
   if(S.weights.length>400)S.weights=S.weights.slice(-400);
   if(!silent){saveSettings();markSettingsDirty()}
 }
-function openWeightSheet(){
-  const last=(S.weights||[]).slice(-1)[0];
-  openSheet(`<div class="muted" style="margin:4px 2px 12px">${last?`Último registro: <b style="color:var(--text)">${fmtKg(last.kg)} kg</b> (${esc(dayLabel(dateOfKey("d-"+last.d),false))}).`:"Registra tu peso para ver tu tendencia."} Para comparar mejor, pésate a la misma hora, de preferencia en la mañana.</div>
-  <input class="field num" id="wKg" inputmode="decimal" placeholder="Peso en kg" value="${last?last.kg:(S.weight||"")}">`,
-  {title:"Registrar peso",right:"Guardar",onRight:()=>{
+function openWeightSheet(edit,back){
+  const today=keyOf(new Date()).slice(2),last=(S.weights||[]).slice(-1)[0];
+  const day=edit?edit.d:today,isToday=day===today;
+  openSheet(`${edit?"":`<div class="muted" style="margin:4px 2px 12px">${last?`Último registro: <b style="color:var(--text)">${fmtKg(last.kg)} kg</b> (${esc(dayLabel(dateOfKey("d-"+last.d),false))}).`:"Registra tu peso para ver tu tendencia."} Para comparar mejor, pésate a la misma hora, de preferencia en la mañana.</div>`}
+  <input class="field num" id="wKg" inputmode="decimal" placeholder="Peso en kg" value="${edit?edit.kg:last?last.kg:(S.weight||"")}">
+  <label class="row field-row" style="margin-top:10px"><div class="main"><div class="t1">Fecha</div></div><input type="date" class="inline date" id="wDay" value="${day}" max="${today}"></label>
+  ${edit?`<button class="btn gray danger" id="wDel" style="margin-top:14px;width:100%">${ic("trash")}Borrar registro</button>`:""}`,
+  {title:edit?"Editar peso":"Registrar peso",right:"Guardar",onLeft:back?()=>openWeightHistory():undefined,onRight:()=>{
     const kg=num($("#wKg").value);if(kg<30||kg>300){toast("Revisa el peso en kilos");return}
-    logWeight(kg);S.weight=kg;
+    const d=($("#wDay").value||today);if(d>today){toast("La fecha no puede ser futura");return}
+    if(edit&&edit.d!==d)S.weights=S.weights.filter(x=>x.d!==edit.d);
+    logWeight(kg,false,d);
+    const newest=S.weights.slice(-1)[0];S.weight=newest.kg;
     const pr=S.profile;
-    if(pr&&pr.done){pr.weight=kg;saveSettings();
-      if(Math.abs(kg-num(pr.calcWeight||pr.weight))>=1){offerRecalc();return}}
+    if(pr&&pr.done&&newest.d===d){pr.weight=newest.kg;saveSettings();
+      if(Math.abs(newest.kg-num(pr.calcWeight||pr.weight))>=1){offerRecalc();return}}
+    saveSettings();
+    if(back){openWeightHistory();toast("Peso guardado");return}
     closeSheet();render();toast("Peso guardado");
   }});
-  setTimeout(()=>{const t=$("#wKg");if(t){t.focus();t.select()}},300);
+  const del=$("#wDel");if(del)del.onclick=()=>{S.weights=S.weights.filter(x=>x.d!==edit.d);const n=S.weights.slice(-1)[0];if(n){S.weight=n.kg;if(S.profile)S.profile.weight=n.kg}
+    saveSettings();markSettingsDirty();openWeightHistory();toast("Registro borrado")};
+  if(!edit)setTimeout(()=>{const t=$("#wKg");if(t){t.focus();t.select()}},300);
+}
+/* weight history: chart with its own range + every entry, newest first */
+let wRange=90;
+function openWeightHistory(){
+  const ws=S.weights||[],today=startOfDay(new Date());
+  const first=ws.length?dateOfKey("d-"+ws[0].d):today;
+  const span=wRange==="all"?Math.max(7,Math.round((today-first)/864e5)+1):wRange;
+  const from=addDays(today,-span+1),fk=keyOf(from).slice(2),inR=ws.filter(w=>w.d>=fk);
+  const kgs=inR.map(w=>w.kg),last=ws.slice(-1)[0];
+  const stat=(l,v)=>`<div><div class="k">${l}</div><div class="v">${v}</div></div>`;
+  const base=ws.filter(w=>w.d<fk).slice(-1)[0]||inR[0],chg=last&&base?Math.round((last.kg-base.kg)*10)/10:0;
+  const rows=ws.slice().reverse().map((w,i,a)=>{const prev=a[i+1],dd=prev?Math.round((w.kg-prev.kg)*10)/10:null;
+    return `<button class="row" data-wd="${w.d}"><div class="main"><div class="t1">${esc(dayLabel(dateOfKey("d-"+w.d),true))}</div></div>
+    <div class="side num">${dd===null||dd===0?"":`<span style="color:${dd<0?"var(--green)":"var(--orange)"}">${dd>0?"+":"−"}${fmtKg(Math.abs(dd))}</span> · `}<b style="color:var(--text)">${fmtKg(w.kg)} kg</b></div>${ic("chevR","chev")}</button>`}).join("");
+  openSheet(`${segHTML("wSeg",[[30,"30 días"],[90,"3 meses"],[365,"1 año"],["all","Todo"]],wRange,"margin:2px 0 14px")}
+  ${ws.length?`<div class="card trend" style="margin-bottom:14px"><div class="k" style="color:var(--orange)">Peso actual</div><div class="avg">${fmtKg(last.kg)}<small>kg</small></div>
+  ${weightChart(ws,from,today,150,false)}
+  <div class="wstats">${stat("Cambio",inR.length?`${chg>0?"+":chg<0?"−":""}${fmtKg(Math.abs(chg))} kg`:"—")}${stat("Mínimo",kgs.length?fmtKg(Math.min(...kgs))+" kg":"—")}${stat("Máximo",kgs.length?fmtKg(Math.max(...kgs))+" kg":"—")}</div></div>
+  <div class="h2">Registros<span class="muted" style="font-size:13px;font-weight:500">${ws.length}</span></div><div class="list">${rows}</div>`
+  :`<div class="card empty"><div class="hero orange">${ic("scale")}</div><div class="t">Sin registros</div><div class="d">Agrega tu peso para empezar tu historial.</div></div>`}`,
+  {title:"Historial de peso",left:"Cerrar",right:"Agregar",onRight:()=>openWeightSheet(null,true)});
+  bindSeg("wSeg",v=>{wRange=v==="all"?"all":Number(v);const y=$("#sheetBody").scrollTop;openWeightHistory();$("#sheetBody").scrollTop=y});
+  document.querySelectorAll("[data-wd]").forEach(b=>b.onclick=()=>openWeightSheet(ws.find(w=>w.d===b.dataset.wd),true));
+}
+/* line chart for weight on a real time axis, same look as the other trend charts */
+function weightChart(ws,from,to,H,weekAxis){
+  const fk=keyOf(from).slice(2),tk=keyOf(to).slice(2);
+  const pts=ws.filter(w=>w.d>=fk&&w.d<=tk),before=ws.filter(w=>w.d<fk).slice(-1)[0];
+  const n=Math.round((startOfDay(to)-startOfDay(from))/864e5)+1;
+  const axis=weekAxis?`<div class="axis" style="--n:${n}">${[...Array(n)].map((_,i)=>`<span>${addDays(from,i).toLocaleDateString("es-MX",{weekday:"narrow"}).toUpperCase()}</span>`).join("")}</div>`
+    :`<div class="axis ends"><span>${from.toLocaleDateString("es-MX",{day:"numeric",month:"short",...(n>200?{year:"2-digit"}:{})})}</span><span>Hoy</span></div>`;
+  if(!pts.length&&!before)return `<div class="wchart" style="height:${H}px"><svg class="chart" viewBox="0 0 300 ${H}" preserveAspectRatio="none" style="height:${H}px"></svg></div>${axis}`;
+  const W=300,padY=10,x=d=>((Math.round((dateOfKey("d-"+d)-startOfDay(from))/864e5)+0.5)/n)*W;
+  const line=[...(before?[{d:fk,kg:before.kg,ghost:true}]:[]),...pts];
+  const ks=line.map(p=>p.kg),lo=Math.min(...ks)-0.6,hi=Math.max(...ks)+0.6;
+  const y=kg=>padY+(1-(kg-lo)/(hi-lo))*(H-padY*2);
+  const xy=line.map(p=>[p.ghost?0:x(p.d),y(p.kg)]);
+  if(xy.length===1)xy.unshift([0,xy[0][1]]);
+  const col=css("--orange"),path=xy.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
+  const area=`${path} L${xy[xy.length-1][0].toFixed(1)} ${H} L${xy[0][0].toFixed(1)} ${H} Z`;
+  const gid="wg"+H;
+  return `<div class="wchart" style="height:${H}px"><svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${area}" fill="url(#${gid})"/><path d="${path}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    ${pts.length<=40?pts.map(p=>`<i class="wdot" style="left:calc((100% - var(--wg)) * ${(x(p.d)/W).toFixed(4)});top:${y(p.kg).toFixed(1)}px"></i>`).join(""):""}
+    <span class="wlab hi" style="top:${(y(Math.max(...ks))-7).toFixed(1)}px">${fmtKg(Math.max(...ks))}</span>${Math.max(...ks)!==Math.min(...ks)?`<span class="wlab lo" style="top:${(y(Math.min(...ks))-7).toFixed(1)}px">${fmtKg(Math.min(...ks))}</span>`:""}</div>${axis}`;
 }
 function offerRecalc(){
   const t=calcTargets(S.profile,S.addBurn),g=S.goals;
