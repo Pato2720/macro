@@ -133,5 +133,9 @@ async function analyze(kind,text){
     R.error=errorText(e);
   }
   clearInterval(tick);
-  R.loading=false;renderReview();
+  R.loading=false;
+  // if you are typing a hint when the answer arrives, wait until you leave the field so the keyboard does not close on you
+  const h=document.getElementById("rHint");
+  if(h&&document.activeElement===h){R.pendingRender=true;$("#snR").disabled=!R.items.length;return}
+  renderReview();
 }

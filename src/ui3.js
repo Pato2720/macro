@@ -49,7 +49,7 @@ function renderReview(){
   ${!R.loading&&R.note?`<div class="note">${esc(R.note)}${confTxt?` · ${confTxt}`:""}</div>`:""}
   <input class="field" id="rName" placeholder="Nombre del platillo" value="${esc(R.name)}">
   ${segHTML("rMeal",MEALS.map(([k,n])=>[k,n]),R.meal,"margin:10px 0 4px")}
-  ${S.apiKey&&(R.b64||R.items.length)&&!R.loading?`<div class="sec">Corregir con IA</div><div class="refine"><input class="field" id="rHint" placeholder="Ej. eran 3 tortillas, sin aceite"><button id="rRedo">Aplicar</button></div>`:""}
+  ${S.apiKey&&(R.b64||R.items.length)&&(!R.loading||R.b64)?`<div class="sec">${R.loading?"¿Algo que la foto no muestre?":"Corregir con IA"}</div><div class="refine"><input class="field" id="rHint" placeholder="${R.loading?"Ej. es de dieta, sin aceite, era hamburguesa":"Ej. eran 3 tortillas, sin aceite"}" value="${esc(R.hintDraft||"")}" enterkeyhint="send"><button id="rRedo">Aplicar</button></div>`:""}
   ${R.items.length||!R.loading?`<div class="sec">Alimentos</div>`:""}
   <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><input data-f="nombre" value="${esc(i.nombre)}" placeholder="Alimento"><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
     ${i.porcion||i.gramos?`<div class="por">${esc(i.porcion)}${i.gramos&&!new RegExp("\\b"+r0(i.gramos)+"\\s*g").test(i.porcion||"")?`${i.porcion?" · ":""}~${r0(i.gramos)} g`:""}</div>`:""}
@@ -68,7 +68,17 @@ function renderReview(){
   $("#rItems").oninput=e=>{const el=e.target,card=el.closest(".item");if(!card)return;R.items[+card.dataset.ix][el.dataset.f]=el.value;updTotals();$("#snR").disabled=!R.items.length};
   $("#rItems").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;R.items.splice(+b.dataset.del,1);renderReview()};
   const add=$("#rAdd");if(add)add.onclick=()=>{R.items.push(blankItem());renderReview();const ins=document.querySelectorAll('#rItems [data-f="nombre"]');if(ins.length)ins[ins.length-1].focus()};
-  const redo=$("#rRedo");if(redo)redo.onclick=()=>{const h=$("#rHint").value.trim();if(!h&&!R.b64){toast("Escribe qué corregir");return}analyze(R.b64?"photo":"text",h)};
+  const hint=$("#rHint");
+  const redo=$("#rRedo");if(redo)redo.onclick=()=>{const h=$("#rHint").value.trim();
+    R.pendingRender=false;
+    if(R.loading){
+      // a hint typed while Gemini is still working: stop that request and start again with the hint,
+      // so the first answer is already right and no second request is needed to correct it
+      if(!h){toast("Escribe la aclaración");return}
+      if(R.abort)R.abort.abort();R.hintDraft="";R.loading=false;analyze("photo",h);return}
+    if(!h&&!R.b64){toast("Escribe qué corregir");return}R.hintDraft="";analyze(R.b64?"photo":"text",h)};
+  if(hint){hint.oninput=e=>{R.hintDraft=e.target.value};
+    hint.onblur=()=>setTimeout(()=>{if(R&&R.pendingRender&&document.activeElement!==hint){R.pendingRender=false;renderReview()}},150);hint.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();redo.click()}}}
   const del=$("#rDel");if(del)del.onclick=()=>{if(del.dataset.sure){S.day.entries=S.day.entries.filter(x=>x.id!==R.id);closeSheet();saveDay();toast("Registro eliminado")}else{del.dataset.sure="1";del.innerHTML=ic("trash")+"Toca otra vez para confirmar"}};
 }
 function updTotals(){
