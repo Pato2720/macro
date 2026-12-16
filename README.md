@@ -1,4 +1,4 @@
-# Macros
+# MasterFit
 
 App web para registrar comidas, calorías y macros. Escanea una foto del plato con Gemini y estima cada alimento.
 

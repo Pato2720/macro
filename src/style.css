@@ -280,6 +280,8 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .hint{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:var(--fs-sm);color:var(--sec)}
 .hint .ic{width:17px;height:17px;color:var(--green);flex:none}
 .hint b{color:var(--text);font-weight:600}
+.sheet.tall{height:calc(100% - env(safe-area-inset-top) - 10px)}
+.sheet.tall .sheet-in{flex:1}
 /* a sheet that is sliding away never blocks taps on what is behind it */
 .sheet:not(.on){pointer-events:none}
 

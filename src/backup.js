@@ -2,9 +2,9 @@ async function exportBackup(){
   const all=await DB.all();
   const data={app:"macros",version:2,exported:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights,days:{}};
   Object.keys(all).forEach(k=>{if(k.startsWith("d-"))data.days[k]=all[k]});
-  const name="macros-respaldo-"+keyOf(new Date()).slice(2)+".json";
+  const name="masterfit-respaldo-"+keyOf(new Date()).slice(2)+".json";
   const file=new File([JSON.stringify(data)],name,{type:"application/json"});
-  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Respaldo de Macros"});return}}catch(e){if(e.name==="AbortError")return}
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Respaldo de MasterFit"});return}}catch(e){if(e.name==="AbortError")return}
   const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
 }
 $("#importFile").onchange=async e=>{
@@ -19,5 +19,5 @@ $("#importFile").onchange=async e=>{
     }
     if(data.goals){S.goals={...DEFAULT_GOALS,...data.goals};await saveSettings();markSettingsDirty()}
     S.week={};closeSheet();await loadDay();toast(`Respaldo importado (${n} días)`);
-  }catch(err){toast("Ese archivo no es un respaldo de Macros")}
+  }catch(err){toast("Ese archivo no es un respaldo de MasterFit")}
 };

@@ -20,8 +20,7 @@ async function boot(){
   await loadCloudState();
   await loadDay();
   syncHealth(true);
-  let skip=false;try{skip=localStorage.getItem("macros-onb-skip")==="1"}catch(e){}
-  if(!(S.profile&&S.profile.done)&&!skip)setTimeout(()=>openOnboarding(false),500);
+  if(!(S.profile&&S.profile.done))setTimeout(()=>openOnboarding(false),500);
   else if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
   if(ghReady()){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
@@ -211,7 +210,7 @@ function viewAjustes(){
   const g=S.goals;
   const row=(id,label,val,unit)=>`<label class="row"><div class="main"><div class="t1">${label}</div></div><input class="inline" id="${id}" inputmode="numeric" value="${val||""}" placeholder="0"><span class="unit">${unit}</span></label>`;
   const pr=S.profile,lw=(S.weights||[]).slice(-1)[0];
-  return `<div class="head"><div><div class="eyebrow">Macros</div><div class="lt">Ajustes</div></div></div>
+  return `<div class="head"><div><div class="eyebrow">MasterFit</div><div class="lt">Ajustes</div></div></div>
   <div class="sec">Tu perfil</div>
   <div class="list icons">
     <button class="row" id="pEdit"><div class="badgeic" style="background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)">${ic("user")}</div><div class="main"><div class="t1">${esc(pr&&pr.name?pr.name:"Tu perfil")}</div><div class="t2">${esc(pr&&pr.done?profileSummary(pr):"Completa tu perfil para calcular tus metas")}</div></div>${ic("chevR","chev")}</button>
@@ -277,19 +276,23 @@ function bindView(){
 function openNoNewData(prev){
   openSheet(`<h3 style="margin-top:2px">No hay datos nuevos</h3>
   <div class="muted" style="margin-bottom:14px">Tu iPhone ${prev?`subió datos por última vez <b style="color:var(--text)">${ago(prev)}</b>`:"todavía no ha subido datos"}. Lo que registraste después en el Apple Watch llega cuando corre el atajo, por ejemplo al abrir WhatsApp o al terminar un entrenamiento.</div>
-  <div class="note"><b>Sin salir de Macros:</b> toca dos veces la parte trasera del iPhone (si configuraste Toque atrás) o usa el botón del Centro de control. El atajo corre en segundo plano y aquí se actualiza solo en unos segundos.</div>
+  <div class="note"><b>Sin salir de MasterFit:</b> toca dos veces la parte trasera del iPhone (si configuraste Toque atrás) o usa el botón del Centro de control. El atajo corre en segundo plano y aquí se actualiza solo en unos segundos.</div>
   <button class="btn blue" id="nnAsk">${ic("sync")}Pedírselos al iPhone ahora</button>
-  <div class="foot" style="padding:8px 4px 0">Este botón abre Atajos un momento. Regresa a Macros y se actualiza sola.</div>
+  <div class="foot" style="padding:8px 4px 0">Este botón abre Atajos un momento. Regresa a MasterFit y se actualiza sola.</div>
   <button class="btn gray" style="margin-top:14px" id="nnClose">Cerrar</button>`);
   $("#nnAsk").onclick=()=>{closeSheet();runShortcut()};
   $("#nnClose").onclick=closeSheet;
 }
 
 /* ---------- sheets ---------- */
-let sheetIsOpen=false;
+let sheetIsOpen=false,sheetLocked=false;
 function sheetOpen(){return sheetIsOpen}
 function openSheet(html,nav){
-  const head=nav?`<div class="grab"></div><div class="snav"><button class="l" id="snL">${nav.left||"Cancelar"}</button><div class="c">${nav.title||""}</div><button class="r" id="snR" ${nav.rightDisabled?"disabled":""}>${nav.right||""}</button></div>`:`<div class="grab"></div>`;
+  const head=nav?`${nav.locked?"":`<div class="grab"></div>`}<div class="snav"><button class="l" id="snL" ${nav.left===""?'style="visibility:hidden" tabindex="-1"':""}>${nav.left===""?"&nbsp;":(nav.left||"Cancelar")}</button><div class="c">${nav.title||""}</div><button class="r" id="snR" ${nav.rightDisabled?"disabled":""}>${nav.right||""}</button></div>`:`<div class="grab"></div>`;
+  sheetLocked=!!(nav&&nav.locked);
+  // sheets with text fields open tall, so the field sits above where the keyboard will appear and iOS
+  // does not have to slide the whole screen up (that slide is what looked rough)
+  $("#sheet").classList.toggle("tall",/<(input(?![^>]*type="(checkbox|file)")|textarea)\b/.test(html));
   $("#sheetBody").innerHTML=head+html;
   $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
@@ -297,16 +300,16 @@ function openSheet(html,nav){
 function closeSheet(){
   const sh=$("#sheet"),sc=$("#scrim");
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
-  sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;if(R&&R.abort)R.abort.abort();R=null;
+  sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
 }
-$("#scrim").onclick=closeSheet;
+$("#scrim").onclick=()=>{if(!sheetLocked)closeSheet()};
 
 /* Drag a sheet down to close it, like iOS: from the grabber or header anywhere, from the content when it is scrolled to the top. */
 (function sheetDrag(){
   const sh=$("#sheet"),body=$("#sheetBody"),sc=$("#scrim");
   let y0=0,t0=0,dy=0,armed=false,dragging=false,fromHead=false,lastY=0,lastT=0,vel=0;
   sh.addEventListener("touchstart",e=>{
-    if(!sheetIsOpen||e.touches.length>1)return;
+    if(!sheetIsOpen||sheetLocked||e.touches.length>1)return;
     const t=e.touches[0];y0=lastY=t.clientY;t0=lastT=performance.now();dy=0;vel=0;dragging=false;
     fromHead=!!e.target.closest(".grab,.snav,h3");
     armed=fromHead||body.scrollTop<=0;

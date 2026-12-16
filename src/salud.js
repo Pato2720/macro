@@ -121,7 +121,7 @@ document.addEventListener("visibilitychange",()=>{
   if(Date.now()-(S.ranShortcutAt||0)<180000){setTimeout(()=>syncHealth(true),5000);setTimeout(()=>syncHealth(true),12000);setTimeout(()=>syncHealth(true),25000)}
 });
 window.addEventListener("online",()=>syncHealth(true));
-// While Macros is on screen, check every 20 s. Running the shortcut with Back Tap, Control Center or the
+// While MasterFit is on screen, check every 20 s. Running the shortcut with Back Tap, Control Center or the
 // Action button keeps you in the app, so there is no "came back" moment to react to.
 let lastTouch=0;document.addEventListener("touchstart",()=>{lastTouch=Date.now()},{passive:true,capture:true});
 setInterval(()=>{if(!document.hidden&&!sheetOpen()&&Date.now()-lastTouch>1500)syncHealth(true)},20000);

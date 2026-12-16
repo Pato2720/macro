@@ -6,13 +6,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Macros">
+<meta name="apple-mobile-web-app-title" content="MasterFit">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<title>Macros</title>
+<title>MasterFit</title>
 <style>
 :root{
   --bg:#000;--card:#1c1c1e;--card2:#2c2c2e;--fill:rgba(118,118,128,.24);--sep:rgba(84,84,88,.65);
@@ -296,6 +296,8 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .hint{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:var(--fs-sm);color:var(--sec)}
 .hint .ic{width:17px;height:17px;color:var(--green);flex:none}
 .hint b{color:var(--text);font-weight:600}
+.sheet.tall{height:calc(100% - env(safe-area-inset-top) - 10px)}
+.sheet.tall .sheet-in{flex:1}
 /* a sheet that is sliding away never blocks taps on what is behind it */
 .sheet:not(.on){pointer-events:none}
 
@@ -554,8 +556,7 @@ async function boot(){
   await loadCloudState();
   await loadDay();
   syncHealth(true);
-  let skip=false;try{skip=localStorage.getItem("macros-onb-skip")==="1"}catch(e){}
-  if(!(S.profile&&S.profile.done)&&!skip)setTimeout(()=>openOnboarding(false),500);
+  if(!(S.profile&&S.profile.done))setTimeout(()=>openOnboarding(false),500);
   else if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
   if(ghReady()){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
@@ -745,7 +746,7 @@ function viewAjustes(){
   const g=S.goals;
   const row=(id,label,val,unit)=>`<label class="row"><div class="main"><div class="t1">${label}</div></div><input class="inline" id="${id}" inputmode="numeric" value="${val||""}" placeholder="0"><span class="unit">${unit}</span></label>`;
   const pr=S.profile,lw=(S.weights||[]).slice(-1)[0];
-  return `<div class="head"><div><div class="eyebrow">Macros</div><div class="lt">Ajustes</div></div></div>
+  return `<div class="head"><div><div class="eyebrow">MasterFit</div><div class="lt">Ajustes</div></div></div>
   <div class="sec">Tu perfil</div>
   <div class="list icons">
     <button class="row" id="pEdit"><div class="badgeic" style="background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)">${ic("user")}</div><div class="main"><div class="t1">${esc(pr&&pr.name?pr.name:"Tu perfil")}</div><div class="t2">${esc(pr&&pr.done?profileSummary(pr):"Completa tu perfil para calcular tus metas")}</div></div>${ic("chevR","chev")}</button>
@@ -811,19 +812,23 @@ function bindView(){
 function openNoNewData(prev){
   openSheet(`<h3 style="margin-top:2px">No hay datos nuevos</h3>
   <div class="muted" style="margin-bottom:14px">Tu iPhone ${prev?`subió datos por última vez <b style="color:var(--text)">${ago(prev)}</b>`:"todavía no ha subido datos"}. Lo que registraste después en el Apple Watch llega cuando corre el atajo, por ejemplo al abrir WhatsApp o al terminar un entrenamiento.</div>
-  <div class="note"><b>Sin salir de Macros:</b> toca dos veces la parte trasera del iPhone (si configuraste Toque atrás) o usa el botón del Centro de control. El atajo corre en segundo plano y aquí se actualiza solo en unos segundos.</div>
+  <div class="note"><b>Sin salir de MasterFit:</b> toca dos veces la parte trasera del iPhone (si configuraste Toque atrás) o usa el botón del Centro de control. El atajo corre en segundo plano y aquí se actualiza solo en unos segundos.</div>
   <button class="btn blue" id="nnAsk">${ic("sync")}Pedírselos al iPhone ahora</button>
-  <div class="foot" style="padding:8px 4px 0">Este botón abre Atajos un momento. Regresa a Macros y se actualiza sola.</div>
+  <div class="foot" style="padding:8px 4px 0">Este botón abre Atajos un momento. Regresa a MasterFit y se actualiza sola.</div>
   <button class="btn gray" style="margin-top:14px" id="nnClose">Cerrar</button>`);
   $("#nnAsk").onclick=()=>{closeSheet();runShortcut()};
   $("#nnClose").onclick=closeSheet;
 }
 
 /* ---------- sheets ---------- */
-let sheetIsOpen=false;
+let sheetIsOpen=false,sheetLocked=false;
 function sheetOpen(){return sheetIsOpen}
 function openSheet(html,nav){
-  const head=nav?`<div class="grab"></div><div class="snav"><button class="l" id="snL">${nav.left||"Cancelar"}</button><div class="c">${nav.title||""}</div><button class="r" id="snR" ${nav.rightDisabled?"disabled":""}>${nav.right||""}</button></div>`:`<div class="grab"></div>`;
+  const head=nav?`${nav.locked?"":`<div class="grab"></div>`}<div class="snav"><button class="l" id="snL" ${nav.left===""?'style="visibility:hidden" tabindex="-1"':""}>${nav.left===""?"&nbsp;":(nav.left||"Cancelar")}</button><div class="c">${nav.title||""}</div><button class="r" id="snR" ${nav.rightDisabled?"disabled":""}>${nav.right||""}</button></div>`:`<div class="grab"></div>`;
+  sheetLocked=!!(nav&&nav.locked);
+  // sheets with text fields open tall, so the field sits above where the keyboard will appear and iOS
+  // does not have to slide the whole screen up (that slide is what looked rough)
+  $("#sheet").classList.toggle("tall",/<(input(?![^>]*type="(checkbox|file)")|textarea)\b/.test(html));
   $("#sheetBody").innerHTML=head+html;
   $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
@@ -831,16 +836,16 @@ function openSheet(html,nav){
 function closeSheet(){
   const sh=$("#sheet"),sc=$("#scrim");
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
-  sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;if(R&&R.abort)R.abort.abort();R=null;
+  sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
 }
-$("#scrim").onclick=closeSheet;
+$("#scrim").onclick=()=>{if(!sheetLocked)closeSheet()};
 
 /* Drag a sheet down to close it, like iOS: from the grabber or header anywhere, from the content when it is scrolled to the top. */
 (function sheetDrag(){
   const sh=$("#sheet"),body=$("#sheetBody"),sc=$("#scrim");
   let y0=0,t0=0,dy=0,armed=false,dragging=false,fromHead=false,lastY=0,lastT=0,vel=0;
   sh.addEventListener("touchstart",e=>{
-    if(!sheetIsOpen||e.touches.length>1)return;
+    if(!sheetIsOpen||sheetLocked||e.touches.length>1)return;
     const t=e.touches[0];y0=lastY=t.clientY;t0=lastT=performance.now();dy=0;vel=0;dragging=false;
     fromHead=!!e.target.closest(".grab,.snav,h3");
     armed=fromHead||body.scrollTop<=0;
@@ -1131,9 +1136,9 @@ async function exportBackup(){
   const all=await DB.all();
   const data={app:"macros",version:2,exported:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights,days:{}};
   Object.keys(all).forEach(k=>{if(k.startsWith("d-"))data.days[k]=all[k]});
-  const name="macros-respaldo-"+keyOf(new Date()).slice(2)+".json";
+  const name="masterfit-respaldo-"+keyOf(new Date()).slice(2)+".json";
   const file=new File([JSON.stringify(data)],name,{type:"application/json"});
-  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Respaldo de Macros"});return}}catch(e){if(e.name==="AbortError")return}
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Respaldo de MasterFit"});return}}catch(e){if(e.name==="AbortError")return}
   const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
 }
 $("#importFile").onchange=async e=>{
@@ -1148,7 +1153,7 @@ $("#importFile").onchange=async e=>{
     }
     if(data.goals){S.goals={...DEFAULT_GOALS,...data.goals};await saveSettings();markSettingsDirty()}
     S.week={};closeSheet();await loadDay();toast(`Respaldo importado (${n} días)`);
-  }catch(err){toast("Ese archivo no es un respaldo de Macros")}
+  }catch(err){toast("Ese archivo no es un respaldo de MasterFit")}
 };
 
 function guessType(name){const n=String(name).toLowerCase();
@@ -1278,7 +1283,7 @@ document.addEventListener("visibilitychange",()=>{
   if(Date.now()-(S.ranShortcutAt||0)<180000){setTimeout(()=>syncHealth(true),5000);setTimeout(()=>syncHealth(true),12000);setTimeout(()=>syncHealth(true),25000)}
 });
 window.addEventListener("online",()=>syncHealth(true));
-// While Macros is on screen, check every 20 s. Running the shortcut with Back Tap, Control Center or the
+// While MasterFit is on screen, check every 20 s. Running the shortcut with Back Tap, Control Center or the
 // Action button keeps you in the app, so there is no "came back" moment to react to.
 let lastTouch=0;document.addEventListener("touchstart",()=>{lastTouch=Date.now()},{passive:true,capture:true});
 setInterval(()=>{if(!document.hidden&&!sheetOpen()&&Date.now()-lastTouch>1500)syncHealth(true)},20000);
@@ -1313,7 +1318,7 @@ function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclic
 function openHealthSetup(){
   const g=S.gh||{};const owner=g.owner||"",repo=g.repo||"macro-datos",tok=g.token||"";
   const ready=ghReady();
-  const repoUrl="https://github.com/new?name=macro-datos&visibility=private&description="+encodeURIComponent("Datos de Apple Salud para la app Macros");
+  const repoUrl="https://github.com/new?name=macro-datos&visibility=private&description="+encodeURIComponent("Datos de Apple Salud para la app MasterFit");
   const tokUrl="https://github.com/settings/personal-access-tokens/new?name="+encodeURIComponent("Macros Salud")+"&description="+encodeURIComponent("Sube y lee datos de Apple Salud en macro-datos")+"&expires_in=366&contents=write";
   const putUrl=`https://api.github.com/repos/${owner||"TU_USUARIO"}/${repo}/contents/salud/`;
   openSheet(`<h3>Conexión privada</h3>
@@ -1355,7 +1360,7 @@ function openHealthSetup(){
   const off=$("#hsOff");if(off)off.onclick=async()=>{if(off.dataset.sure){S.gh=null;await saveSettings();closeSheet();render();toast("Apple Salud desconectado")}else{off.dataset.sure="1";off.textContent="¿Seguro?"}};
   $("#scTest").onclick=()=>{
     if(!ghReady()){toast("Primero conecta tu clave en el paso 2");return}
-    toast("Abriendo Atajos… regresa a Macros cuando termine");
+    toast("Abriendo Atajos… regresa a MasterFit cuando termine");
     setTimeout(runShortcut,250);
   };
   ["stepSc","stepAuto"].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener("click",e=>{if(el.classList.contains("locked")&&!e.target.closest("[data-copy]")){toast("Primero conecta tu clave en el paso 2")}})});
@@ -1440,9 +1445,9 @@ function bindOpts(id,cb){const el=document.getElementById(id);if(!el)return;el.o
 function renderOnb(){
   const st=O.step;let body="",right="Siguiente",title="";
   if(st===0){
-    body=`<div class="hero-big">${ic("rings")}</div><h3 style="text-align:center">Bienvenida a Macros</h3>
+    body=`<div class="hero-big">${ic("rings")}</div><h3 style="text-align:center">Bienvenido a MasterFit</h3>
     <div class="muted" style="text-align:center;margin-bottom:18px">Te haré unas preguntas rápidas para calcular tus calorías y macros según tu cuerpo y lo que quieres lograr. Puedes cambiarlo cuando quieras.</div>
-    <div class="sec">¿Cómo te llamas?</div><input class="field" id="oName" placeholder="Tu nombre (opcional)" value="${esc(O.name)}" autocomplete="given-name">`;
+    <div class="sec">¿Cómo te llamas?</div><input class="field" id="oName" placeholder="Tu nombre (opcional)" value="${esc(O.name)}" autocomplete="off" autocorrect="off" enterkeyhint="next">`;
     right="Empezar";
   }else if(st===1){
     title="Sobre ti";body=`<h3>Sexo</h3><div class="muted" style="margin-bottom:12px">Se usa en la fórmula de gasto de energía en reposo.</div>${optList("oSex",[["m","Mujer",""],["h","Hombre",""]],O.sex)}`;
@@ -1472,8 +1477,10 @@ function renderOnb(){
     ${t.floored?`<div class="note"><b>Ajusté la meta al mínimo recomendado</b> (${fmt(t.kcal)} kcal). Comer menos que eso por tiempo prolongado no es recomendable sin supervisión.</div>`:""}
     <div class="foot" style="padding:4px 4px 0">Son estimaciones de referencia. Puedes ajustar cada número en Ajustes. Si tienes alguna condición médica o estás embarazada, consulta tus metas con tu médico o nutriólogo.</div>`;
   }
-  openSheet(`${onbDots()}${body}`,{title,left:st===0||(O.edit&&st===1)?(O.edit?"Cancelar":"Ahora no"):"Atrás",right,onLeft:()=>{
-      if(st===0||(O.edit&&st===1)){if(!O.edit){try{localStorage.setItem("macros-onb-skip","1")}catch(e){}}closeSheet();afterOnboarding();return}
+  // the first-time welcome cannot be dismissed; editing the profile later can be cancelled
+  const first=!O.edit,atStart=st===0||(O.edit&&st===1);
+  openSheet(`${onbDots()}${body}`,{title,locked:first,left:atStart?(O.edit?"Cancelar":""):"Atrás",right,onLeft:()=>{
+      if(atStart){if(O.edit)closeSheet();return}
       O.step--;renderOnb()},onRight:onbNext});
   const nm=document.getElementById("oName");if(nm)nm.oninput=e=>{O.name=e.target.value};
   bindOpts("oSex",v=>{O.sex=v;setTimeout(onbNext,180)});

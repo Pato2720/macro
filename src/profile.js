@@ -60,9 +60,9 @@ function bindOpts(id,cb){const el=document.getElementById(id);if(!el)return;el.o
 function renderOnb(){
   const st=O.step;let body="",right="Siguiente",title="";
   if(st===0){
-    body=`<div class="hero-big">${ic("rings")}</div><h3 style="text-align:center">Bienvenida a Macros</h3>
+    body=`<div class="hero-big">${ic("rings")}</div><h3 style="text-align:center">Bienvenido a MasterFit</h3>
     <div class="muted" style="text-align:center;margin-bottom:18px">Te haré unas preguntas rápidas para calcular tus calorías y macros según tu cuerpo y lo que quieres lograr. Puedes cambiarlo cuando quieras.</div>
-    <div class="sec">¿Cómo te llamas?</div><input class="field" id="oName" placeholder="Tu nombre (opcional)" value="${esc(O.name)}" autocomplete="given-name">`;
+    <div class="sec">¿Cómo te llamas?</div><input class="field" id="oName" placeholder="Tu nombre (opcional)" value="${esc(O.name)}" autocomplete="off" autocorrect="off" enterkeyhint="next">`;
     right="Empezar";
   }else if(st===1){
     title="Sobre ti";body=`<h3>Sexo</h3><div class="muted" style="margin-bottom:12px">Se usa en la fórmula de gasto de energía en reposo.</div>${optList("oSex",[["m","Mujer",""],["h","Hombre",""]],O.sex)}`;
@@ -92,8 +92,10 @@ function renderOnb(){
     ${t.floored?`<div class="note"><b>Ajusté la meta al mínimo recomendado</b> (${fmt(t.kcal)} kcal). Comer menos que eso por tiempo prolongado no es recomendable sin supervisión.</div>`:""}
     <div class="foot" style="padding:4px 4px 0">Son estimaciones de referencia. Puedes ajustar cada número en Ajustes. Si tienes alguna condición médica o estás embarazada, consulta tus metas con tu médico o nutriólogo.</div>`;
   }
-  openSheet(`${onbDots()}${body}`,{title,left:st===0||(O.edit&&st===1)?(O.edit?"Cancelar":"Ahora no"):"Atrás",right,onLeft:()=>{
-      if(st===0||(O.edit&&st===1)){if(!O.edit){try{localStorage.setItem("macros-onb-skip","1")}catch(e){}}closeSheet();afterOnboarding();return}
+  // the first-time welcome cannot be dismissed; editing the profile later can be cancelled
+  const first=!O.edit,atStart=st===0||(O.edit&&st===1);
+  openSheet(`${onbDots()}${body}`,{title,locked:first,left:atStart?(O.edit?"Cancelar":""):"Atrás",right,onLeft:()=>{
+      if(atStart){if(O.edit)closeSheet();return}
       O.step--;renderOnb()},onRight:onbNext});
   const nm=document.getElementById("oName");if(nm)nm.oninput=e=>{O.name=e.target.value};
   bindOpts("oSex",v=>{O.sex=v;setTimeout(onbNext,180)});

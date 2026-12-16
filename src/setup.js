@@ -26,7 +26,7 @@ function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclic
 function openHealthSetup(){
   const g=S.gh||{};const owner=g.owner||"",repo=g.repo||"macro-datos",tok=g.token||"";
   const ready=ghReady();
-  const repoUrl="https://github.com/new?name=macro-datos&visibility=private&description="+encodeURIComponent("Datos de Apple Salud para la app Macros");
+  const repoUrl="https://github.com/new?name=macro-datos&visibility=private&description="+encodeURIComponent("Datos de Apple Salud para la app MasterFit");
   const tokUrl="https://github.com/settings/personal-access-tokens/new?name="+encodeURIComponent("Macros Salud")+"&description="+encodeURIComponent("Sube y lee datos de Apple Salud en macro-datos")+"&expires_in=366&contents=write";
   const putUrl=`https://api.github.com/repos/${owner||"TU_USUARIO"}/${repo}/contents/salud/`;
   openSheet(`<h3>Conexión privada</h3>
@@ -68,7 +68,7 @@ function openHealthSetup(){
   const off=$("#hsOff");if(off)off.onclick=async()=>{if(off.dataset.sure){S.gh=null;await saveSettings();closeSheet();render();toast("Apple Salud desconectado")}else{off.dataset.sure="1";off.textContent="¿Seguro?"}};
   $("#scTest").onclick=()=>{
     if(!ghReady()){toast("Primero conecta tu clave en el paso 2");return}
-    toast("Abriendo Atajos… regresa a Macros cuando termine");
+    toast("Abriendo Atajos… regresa a MasterFit cuando termine");
     setTimeout(runShortcut,250);
   };
   ["stepSc","stepAuto"].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener("click",e=>{if(el.classList.contains("locked")&&!e.target.closest("[data-copy]")){toast("Primero conecta tu clave en el paso 2")}})});
