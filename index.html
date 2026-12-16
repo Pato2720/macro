@@ -290,14 +290,26 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .card.result{background:var(--card2);text-align:center;padding:18px 12px}
 .card.result .big{font-family:var(--round);font-size:clamp(38px,12vw,50px);font-weight:600;color:var(--red);line-height:1.05}
 .card.result .big small{display:block;font-size:var(--fs-sm);color:var(--sec);font-weight:500;margin-top:4px}
-.card.result .mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:16px}
-.card.result .mg b{display:block;font-family:var(--round);font-size:clamp(16px,4.8vw,20px);font-weight:600}
-.card.result .mg span{font-size:11px;color:var(--sec);font-weight:600;text-transform:uppercase;letter-spacing:.01em}
+.card.result .mg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px;margin-top:18px}
+.card.result .mg>div{min-width:0}
+.card.result .mg b{display:block;font-family:var(--round);font-size:clamp(18px,5.4vw,22px);font-weight:600}
+.card.result .mg span{display:block;font-size:12px;color:var(--sec);font-weight:600;text-transform:uppercase;letter-spacing:.02em;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:var(--fs-sm);color:var(--sec)}
 .hint .ic{width:17px;height:17px;color:var(--green);flex:none}
 .hint b{color:var(--text);font-weight:600}
 .sheet.tall{height:calc(100% - env(safe-area-inset-top) - 10px)}
 .sheet.tall .sheet-in{flex:1}
+/* no scroll indicator anywhere (iOS draws one on the right) */
+html,body,.sheet-in,#trends{scrollbar-width:none;-ms-overflow-style:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar,.sheet-in::-webkit-scrollbar,*::-webkit-scrollbar{display:none;width:0;height:0;background:transparent}
+.sheet-in,.scrim{overscroll-behavior:contain}
+.scrim{touch-action:none}
+/* first launch: only the welcome is visible, never the home screen behind it */
+body.booting #view,body.booting .tabbar{visibility:hidden}
+.firstrun #view,.firstrun .tabbar{visibility:hidden}
+.firstrun .scrim{background:#000;transition:none}
+.firstrun .sheet{max-height:none;height:100%;border-radius:0;transition:none}
+.firstrun .sheet .snav{padding-top:env(safe-area-inset-top);min-height:calc(50px + env(safe-area-inset-top))}
 /* a sheet that is sliding away never blocks taps on what is behind it */
 .sheet:not(.on){pointer-events:none}
 
@@ -351,7 +363,7 @@ button.row,.action-list button{transition:background .15s}
 
 </style>
 </head>
-<body>
+<body class="booting">
 <main id="view"></main>
 
 <nav class="tabbar" id="tabbar">
@@ -426,7 +438,7 @@ function paintIcons(root){(root||document).querySelectorAll("[data-ic]").forEach
 const MEALS=[["desayuno","Desayuno","--orange"],["comida","Comida","--yellow"],["cena","Cena","--indigo"],["colacion","Colación","--mint"]];
 const DEFAULT_GOALS={kcal:2000,p:120,c:220,f:65,move:500};
 const API="https://generativelanguage.googleapis.com/v1beta";
-const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:true,weight:0,gh:null,profile:null,weights:[],tab:"hoy",trendRange:7};
+const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:false,weight:0,gh:null,profile:null,weights:[],tab:"hoy",trendRange:7};
 try{const t=localStorage.getItem("macros-tab");if(t)S.tab=t}catch(e){}
 
 function startOfDay(d){const x=new Date(d);x.setHours(0,0,0,0);return x}
@@ -552,12 +564,13 @@ async function boot(){
     if(Math.hypot(t.clientX-s.x,t.clientY-s.y)>16)return;e.preventDefault();activate(s.b)},{passive:false});
   tb.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>activate(b)));
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
   await loadCloudState();
   await loadDay();
   syncHealth(true);
-  if(!(S.profile&&S.profile.done))setTimeout(()=>openOnboarding(false),500);
+  if(!(S.profile&&S.profile.done)){document.documentElement.classList.add("firstrun");openOnboarding(false)}
   else if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
+  document.body.classList.remove("booting");
   if(ghReady()){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
 function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights})}
@@ -830,13 +843,21 @@ function openSheet(html,nav){
   // does not have to slide the whole screen up (that slide is what looked rough)
   $("#sheet").classList.toggle("tall",/<(input(?![^>]*type="(checkbox|file)")|textarea)\b/.test(html));
   $("#sheetBody").innerHTML=head+html;
-  $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;
+  $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
 }
 function closeSheet(){
   const sh=$("#sheet"),sc=$("#scrim");
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
   sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
+  lockPage(false);
+}
+/* While a sheet is open the page behind is pinned in place (iOS otherwise passes the scroll through to it). */
+let pageY=0,pageLocked=false;
+function lockPage(on){
+  const b=document.body;
+  if(on&&!pageLocked){pageY=window.scrollY;pageLocked=true;b.style.position="fixed";b.style.top=`-${pageY}px`;b.style.left="0";b.style.right="0";b.style.width="100%"}
+  else if(!on&&pageLocked){pageLocked=false;b.style.position="";b.style.top="";b.style.left="";b.style.right="";b.style.width="";window.scrollTo(0,pageY)}
 }
 $("#scrim").onclick=()=>{if(!sheetLocked)closeSheet()};
 
@@ -1508,7 +1529,7 @@ function onbNext(){
   S.goals={kcal:t.kcal,p:t.p,c:t.c,f:t.f,move:t.move};S.weight=num(O.weight);
   logWeight(num(O.weight),true);
   saveSettings();markSettingsDirty();
-  const wasEdit=O.edit;closeSheet();render();toast(wasEdit?"Metas actualizadas":`Listo${firstName()?", "+firstName():""}. Tus metas están listas`);
+  const wasEdit=O.edit;closeSheet();document.documentElement.classList.remove("firstrun");render();toast(wasEdit?"Metas actualizadas":`Listo${firstName()?", "+firstName():""}. Tus metas están listas`);
   if(!wasEdit||!prev.done)afterOnboarding();
 }
 function afterOnboarding(){if(!S.apiKey)setTimeout(()=>openKeySheet(true),450)}

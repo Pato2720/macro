@@ -16,12 +16,13 @@ async function boot(){
     if(Math.hypot(t.clientX-s.x,t.clientY-s.y)>16)return;e.preventDefault();activate(s.b)},{passive:false});
   tb.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>activate(b)));
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn!==false;S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
   await loadCloudState();
   await loadDay();
   syncHealth(true);
-  if(!(S.profile&&S.profile.done))setTimeout(()=>openOnboarding(false),500);
+  if(!(S.profile&&S.profile.done)){document.documentElement.classList.add("firstrun");openOnboarding(false)}
   else if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
+  document.body.classList.remove("booting");
   if(ghReady()){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
 function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights})}
@@ -294,13 +295,21 @@ function openSheet(html,nav){
   // does not have to slide the whole screen up (that slide is what looked rough)
   $("#sheet").classList.toggle("tall",/<(input(?![^>]*type="(checkbox|file)")|textarea)\b/.test(html));
   $("#sheetBody").innerHTML=head+html;
-  $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;
+  $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
 }
 function closeSheet(){
   const sh=$("#sheet"),sc=$("#scrim");
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
   sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
+  lockPage(false);
+}
+/* While a sheet is open the page behind is pinned in place (iOS otherwise passes the scroll through to it). */
+let pageY=0,pageLocked=false;
+function lockPage(on){
+  const b=document.body;
+  if(on&&!pageLocked){pageY=window.scrollY;pageLocked=true;b.style.position="fixed";b.style.top=`-${pageY}px`;b.style.left="0";b.style.right="0";b.style.width="100%"}
+  else if(!on&&pageLocked){pageLocked=false;b.style.position="";b.style.top="";b.style.left="";b.style.right="";b.style.width="";window.scrollTo(0,pageY)}
 }
 $("#scrim").onclick=()=>{if(!sheetLocked)closeSheet()};
 

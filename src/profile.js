@@ -123,7 +123,7 @@ function onbNext(){
   S.goals={kcal:t.kcal,p:t.p,c:t.c,f:t.f,move:t.move};S.weight=num(O.weight);
   logWeight(num(O.weight),true);
   saveSettings();markSettingsDirty();
-  const wasEdit=O.edit;closeSheet();render();toast(wasEdit?"Metas actualizadas":`Listo${firstName()?", "+firstName():""}. Tus metas están listas`);
+  const wasEdit=O.edit;closeSheet();document.documentElement.classList.remove("firstrun");render();toast(wasEdit?"Metas actualizadas":`Listo${firstName()?", "+firstName():""}. Tus metas están listas`);
   if(!wasEdit||!prev.done)afterOnboarding();
 }
 function afterOnboarding(){if(!S.apiKey)setTimeout(()=>openKeySheet(true),450)}

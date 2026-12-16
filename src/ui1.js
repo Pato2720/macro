@@ -54,7 +54,7 @@ function paintIcons(root){(root||document).querySelectorAll("[data-ic]").forEach
 const MEALS=[["desayuno","Desayuno","--orange"],["comida","Comida","--yellow"],["cena","Cena","--indigo"],["colacion","Colación","--mint"]];
 const DEFAULT_GOALS={kcal:2000,p:120,c:220,f:65,move:500};
 const API="https://generativelanguage.googleapis.com/v1beta";
-const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:true,weight:0,gh:null,profile:null,weights:[],tab:"hoy",trendRange:7};
+const S={date:startOfDay(new Date()),goals:{...DEFAULT_GOALS},day:{entries:[]},week:{},apiKey:"",model:"",addBurn:false,weight:0,gh:null,profile:null,weights:[],tab:"hoy",trendRange:7};
 try{const t=localStorage.getItem("macros-tab");if(t)S.tab=t}catch(e){}
 
 function startOfDay(d){const x=new Date(d);x.setHours(0,0,0,0);return x}
