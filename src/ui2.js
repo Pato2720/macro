@@ -16,7 +16,7 @@ async function boot(){
     if(Math.hypot(t.clientX-s.x,t.clientY-s.y)>16)return;e.preventDefault();activate(s.b)},{passive:false});
   tb.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>activate(b)));
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.noThink=s.noThink||{};S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
   await loadCloudState();
   await loadDay();
   syncHealth(true);
@@ -25,7 +25,7 @@ async function boot(){
   document.body.classList.remove("booting");
   if(ghReady()){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
-function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights})}
+function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights,noThink:S.noThink||{}})}
 function weekOf(d){const x=startOfDay(d);const dow=(x.getDay()+6)%7;const mon=addDays(x,-dow);return [...Array(7)].map((_,i)=>addDays(mon,i))}
 async function loadDay(){
   const k=keyOf(S.date);

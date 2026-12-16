@@ -44,7 +44,7 @@ function renderReview(){
   const confTxt={alta:"confianza alta",media:"confianza media",baja:"confianza baja"}[String(R.conf).toLowerCase()]||"";
   const html=`
   ${R.preview?`<img class="preview" src="${esc(R.preview)}" alt="" style="${R.editing?"max-height:140px":""}">`:""}
-  ${R.loading?`<div class="loading"><div class="spin"></div>Analizando tu comida…</div>`:""}
+  ${R.loading?`<div class="loading"><div class="spin"></div><span id="aiStatus">${R.status||"Analizando tu comida…"}</span><span class="muted num" id="aiSecs" style="margin-left:6px"></span></div>`:""}
   ${R.error?`<div class="note danger">${esc(R.error)}</div>`:""}
   ${!R.loading&&R.note?`<div class="note">${esc(R.note)}${confTxt?` · ${confTxt}`:""}</div>`:""}
   <input class="field" id="rName" placeholder="Nombre del platillo" value="${esc(R.name)}">

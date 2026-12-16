@@ -29,27 +29,54 @@ async function apiError(r){
   else if(r.status>=500)err.kind="server";
   return err;
 }
-async function callModel(model,parts,signal){
-  const r=await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`,{method:"POST",signal,
-    headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
-    body:JSON.stringify({contents:[{role:"user",parts}],generationConfig:{temperature:0.2,responseMimeType:"application/json"}})});
-  if(!r.ok)throw await apiError(r);
-  const j=await r.json();
-  const cand=j.candidates&&j.candidates[0];
-  const text=((cand&&cand.content&&cand.content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||"").join("");
-  if(!text)throw Object.assign(new Error("vacío"),{kind:"empty"});
-  return text;
+/* the newer Flash models "think" before answering (medium/high by default), which is what made a photo take minutes.
+   A food estimate needs little reasoning, so ask for low thinking: thinkingLevel on Gemini 3 and later, thinkingBudget 0 on 2.5. */
+function thinkCfg(model){
+  if((S.noThink||{})[model])return null;
+  if(/gemini-2\.5/.test(model))return {thinkingBudget:0};
+  if(/gemini-(1|2\.0)/.test(model))return null;
+  return {thinkingLevel:"low"};
 }
-async function gemini(parts,signal){
+const AI_TIMEOUT=45000;
+async function callModel(model,parts,signal){
+  const tc=thinkCfg(model);
+  const gen={temperature:0.2,responseMimeType:"application/json"};if(tc)gen.thinkingConfig=tc;
+  // each attempt gets its own time limit, so a saturated model is skipped instead of waiting minutes
+  const ac=new AbortController(),onAbort=()=>ac.abort();signal&&signal.addEventListener("abort",onAbort);
+  let timedOut=false;const t=setTimeout(()=>{timedOut=true;ac.abort()},AI_TIMEOUT);
+  let r;
+  try{
+    r=await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`,{method:"POST",signal:ac.signal,
+      headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
+      body:JSON.stringify({contents:[{role:"user",parts}],generationConfig:gen})});
+    if(!r.ok){
+      const err=await apiError(r);
+      // a model that does not accept this thinking setting: remember it and ask again without it
+      if(tc&&r.status===400&&/think/i.test(err.message||"")){S.noThink=Object.assign({},S.noThink,{[model]:true});saveSettings();clearTimeout(t);signal&&signal.removeEventListener("abort",onAbort);return callModel(model,parts,signal)}
+      throw err;
+    }
+    const j=await r.json();
+    const cand=j.candidates&&j.candidates[0];
+    const text=((cand&&cand.content&&cand.content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||"").join("");
+    if(!text)throw Object.assign(new Error("vacío"),{kind:"empty"});
+    return text;
+  }catch(e){
+    if(timedOut&&!(signal&&signal.aborted))throw Object.assign(new Error("lento"),{kind:"slow"});
+    throw e;
+  }finally{clearTimeout(t);signal&&signal.removeEventListener("abort",onAbort)}
+}
+async function gemini(parts,signal,onStatus){
   if(!S.apiKey)throw Object.assign(new Error(""),{kind:"nokey"});
   let model=S.model||"gemini-flash-latest";
   try{return await callModel(model,parts,signal)}
   catch(e){
     if(e.name==="AbortError")throw e;
-    if(e.kind!=="model"&&e.kind!=="limit"&&e.kind!=="server")throw e;
-    // find another working model
-    const list=await listModels(S.apiKey);
-    const tries=list.filter(m=>m!==model).slice(0,4);
+    if(!["model","limit","server","slow"].includes(e.kind))throw e;
+    onStatus&&onStatus(e.kind==="slow"?"Gemini va lento, probando otro modelo…":"Probando otro modelo…");
+    // find another model; after a timeout or a busy server, the lighter Flash-Lite models go first because they answer faster
+    let list=await listModels(S.apiKey);
+    if(e.kind==="slow"||e.kind==="server"||e.kind==="limit")list=[...list.filter(m=>/lite/.test(m)),...list.filter(m=>!/lite/.test(m))];
+    const tries=list.filter(m=>m!==model).slice(0,3);
     let last=e;
     for(const m of tries){
       try{const out=await callModel(m,parts,signal);if(e.kind==="model"){S.model=m;saveSettings()}return out}
@@ -81,6 +108,7 @@ function errorText(e){
   if(e.kind==="limit")return "Llegaste al límite gratuito de Gemini por ahora. Espera un rato o captura a mano.";
   if(e.kind==="server")return "Gemini está saturado en este momento. Intenta de nuevo en un minuto.";
   if(e.kind==="empty")return "Gemini no devolvió respuesta. Intenta con otra foto.";
+  if(e.kind==="slow")return "Gemini tardó demasiado en responder. Intenta de nuevo en un momento.";
   if(!navigator.onLine)return "No hay internet. Puedes capturar a mano.";
   return "No pude analizar la comida. Intenta otra vez o captura a mano.";
 }
@@ -91,8 +119,10 @@ async function analyze(kind,text){
   const prev=R.items.length?{platillo:R.name,items:R.items}:null;
   const parts=[{text:buildPrompt(R.b64?"photo":"text",text,prev)}];
   if(R.b64)parts.push({inlineData:{mimeType:"image/jpeg",data:R.b64}});
+  const t0=Date.now();R.status="";
+  const tick=setInterval(()=>{if(!R||R.abort!==ac){clearInterval(tick);return}const el=document.getElementById("aiSecs");if(el)el.textContent=Math.round((Date.now()-t0)/1000)+" s"},1000);
   try{
-    const out=await gemini(parts,ac.signal);
+    const out=await gemini(parts,ac.signal,msg=>{R.status=msg;const el=document.getElementById("aiStatus");if(el)el.textContent=msg});
     if(!R||R.abort!==ac)return;
     const n=normalize(out);
     if(!prev||!R.nameTouched)R.name=n.name;
@@ -102,5 +132,6 @@ async function analyze(kind,text){
     if(!R||R.abort!==ac||e.name==="AbortError")return;
     R.error=errorText(e);
   }
+  clearInterval(tick);
   R.loading=false;renderReview();
 }
