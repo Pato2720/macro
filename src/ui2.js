@@ -289,14 +289,14 @@ function openSheet(html,nav){
   // does not have to slide the whole screen up (that slide is what looked rough)
   $("#sheet").classList.toggle("tall",/<(input(?![^>]*type="(checkbox|file)")|textarea)\b/.test(html));
   $("#sheetBody").innerHTML=head+html;
-  $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);
+  $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);setTimeout(vpNudge,40);
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
 }
 function closeSheet(){
   const sh=$("#sheet"),sc=$("#scrim");
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
   sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
-  lockPage(false);
+  lockPage(false);setTimeout(vpNudge,60);
 }
 /* While a sheet is open the page behind is pinned in place (iOS otherwise passes the scroll through to it). */
 let pageY=0,pageLocked=false;
