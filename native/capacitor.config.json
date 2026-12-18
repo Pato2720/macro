@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.pato2720.masterfit",
+  "appName": "MasterFit",
+  "webDir": "www",
+  "android": { "backgroundColor": "#000000" },
+  "plugins": { "SystemBars": { "insetsHandling": "css", "style": "DARK" } }
+}

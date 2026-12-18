@@ -24,6 +24,7 @@ function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclic
   b.innerHTML=ok?ic("copy")+"Copiado":"No se pudo copiar";if(!ok)toast("Tu iPhone no permitió copiar. Mantén presionado y copia a mano.");
   setTimeout(()=>{b.innerHTML=t},1400)})}
 function openHealthSetup(){
+  if(ANDROID)return openHCSetup();
   const g=S.gh||{};const owner=g.owner||"",repo=g.repo||"macro-datos",tok=g.token||"";
   const ready=ghReady();
   const repoUrl="https://github.com/new?name=macro-datos&visibility=private&description="+encodeURIComponent("Datos de Apple Salud para la app MasterFit");

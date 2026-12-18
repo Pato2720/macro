@@ -63,6 +63,7 @@ function renderOnb(){
     body=`<div class="hero-big">${ic("rings")}</div><h3 style="text-align:center">Bienvenido a MasterFit</h3>
     <div class="muted" style="text-align:center;margin-bottom:18px">Te haré unas preguntas rápidas para calcular tus calorías y macros según tu cuerpo y lo que quieres lograr. Puedes cambiarlo cuando quieras.</div>
     <div class="sec">¿Cómo te llamas?</div><input class="field" id="oName" placeholder="Tu nombre (opcional)" value="${esc(O.name)}" autocomplete="off" autocorrect="off" enterkeyhint="next">`;
+    if(ANDROID&&!O.edit)body+=`<button class="link" id="oRestore" style="display:block;margin:22px auto 0;font-size:15px">¿Ya usabas MasterFit? Recupera tu respaldo</button>`;
     right="Empezar";
   }else if(st===1){
     title="Sobre ti";body=`<h3>Sexo</h3><div class="muted" style="margin-bottom:12px">Se usa en la fórmula de gasto de energía en reposo.</div>${optList("oSex",[["m","Mujer",""],["h","Hombre",""]],O.sex)}`;
@@ -98,6 +99,9 @@ function renderOnb(){
       if(atStart){if(O.edit)closeSheet();return}
       O.step--;renderOnb()},onRight:onbNext});
   const nm=document.getElementById("oName");if(nm)nm.oninput=e=>{O.name=e.target.value};
+  const orr=document.getElementById("oRestore");if(orr)orr.onclick=async()=>{
+    try{const r=await restoreFromPicker();if(r){if(S.profile&&S.profile.done)afterRestore(r);else toast(`Restaurados ${r.n} días. Termina tu perfil para seguir`)}}
+    catch(e){toast("Ese archivo no es un respaldo de MasterFit")}};
   bindOpts("oSex",v=>{O.sex=v});
   bindOpts("oAct",v=>{O.activity=v;setTimeout(onbNext,180)});
   bindOpts("oGoal",v=>{O.goal=v;if(!RATES[v]){setTimeout(onbNext,180)}else{if(!(RATES[v].find(r=>r[0]===O.rate)))O.rate="medio";renderOnb()}});

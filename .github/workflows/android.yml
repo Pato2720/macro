@@ -1,0 +1,93 @@
+# Builds MasterFit for Android from the same code as the web version (src/).
+# With the signing key in the repo secrets it publishes a signed APK as a release (android-vX.Y.Z),
+# which the app finds by itself to offer the update. Without the key it only makes a test build.
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "native/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Version
+        run: |
+          echo "MF_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "MF_VERSION_NAME=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: Web code into the app
+        run: |
+          cd native && npm ci
+          cd .. && python3 src/build.py android "$MF_VERSION_NAME"
+          cd native && npx cap sync android
+
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.MF_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.MF_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PW" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/masterfit.p12"
+            {
+              echo "MF_KEYSTORE_PATH=$RUNNER_TEMP/masterfit.p12"
+              echo "MF_KEYSTORE_PASSWORD=$KS_PW"
+              echo "MF_KEY_PASSWORD=$KS_PW"
+              echo "MF_KEY_ALIAS=masterfit"
+              echo "SIGNED=1"
+            } >> "$GITHUB_ENV"
+            echo "::add-mask::$KS_PW"
+          else
+            echo "SIGNED=0" >> "$GITHUB_ENV"
+            echo "Sin llave de firma: solo se hace una compilación de prueba."
+          fi
+
+      - name: Build APK
+        working-directory: native/android
+        run: |
+          chmod +x gradlew
+          if [ "$SIGNED" = "1" ]; then ./gradlew --no-daemon --stacktrace assembleRelease; else ./gradlew --no-daemon --stacktrace assembleDebug; fi
+          mkdir -p "$RUNNER_TEMP/out"
+          if [ "$SIGNED" = "1" ]; then cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/MasterFit-$MF_VERSION_NAME.apk";
+          else cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/out/MasterFit-prueba-$MF_VERSION_NAME.apk"; fi
+          ls -la "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MasterFit-${{ env.MF_VERSION_NAME }}
+          path: ${{ runner.temp }}/out/*.apk
+
+      - name: Publish release
+        if: env.SIGNED == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "android-v$MF_VERSION_NAME" "$RUNNER_TEMP/out/MasterFit-$MF_VERSION_NAME.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "MasterFit para Android $MF_VERSION_NAME" \
+            --notes "Descarga **MasterFit-$MF_VERSION_NAME.apk** desde el teléfono y ábrelo para instalar o actualizar. Tus datos se conservan."

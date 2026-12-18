@@ -1,0 +1,16 @@
+{
+  "name": "masterfit-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MasterFit para Android (Capacitor). El código de la app vive en ../src y se compila con ../src/build.py.",
+  "scripts": {},
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

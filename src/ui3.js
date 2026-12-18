@@ -2,18 +2,23 @@
 function openAddSheet(){
   openSheet(`<h3 style="margin-top:2px">Registrar comida</h3><div class="muted" style="margin-bottom:12px">Se guarda en ${esc(dayLabel(S.date,true).toLowerCase())}.</div>
   <div class="action-list">
-    <button id="opPhoto"><div class="badgeic" style="background:var(--red);color:#fff">${ic("camera")}</div><div><div class="t1">Foto del plato</div><div class="t2">La IA identifica y calcula todo</div></div></button>
+    <button id="opPhoto"><div class="badgeic" style="background:var(--red);color:#fff">${ic("camera")}</div><div><div class="t1">Foto del plato</div><div class="t2">${ANDROID?"Abre la cámara directo":"La IA identifica y calcula todo"}</div></div></button>
+    ${ANDROID?`<button id="opGallery"><div class="badgeic" style="background:var(--orange);color:#fff">${ic("image")}</div><div><div class="t1">Foto de la galería</div><div class="t2">Una foto que ya tomaste</div></div></button>`:""}
     <button id="opText"><div class="badgeic" style="background:var(--purple);color:#fff">${ic("text")}</div><div><div class="t1">Describir lo que comí</div><div class="t2">Ej. “3 tacos al pastor y un agua”</div></div></button>
     <button id="opManual"><div class="badgeic" style="background:#636366;color:#fff">${ic("pencil")}</div><div><div class="t1">Capturar a mano</div><div class="t2">Escribe calorías y macros</div></div></button>
   </div>
   <button class="btn gray" style="margin-top:12px" id="opCancel">Cancelar</button>`);
-  $("#opPhoto").onclick=()=>{closeSheet();startScan()};
+  $("#opPhoto").onclick=()=>{closeSheet();startScan(ANDROID?"cam":"")};
+  const og=$("#opGallery");if(og)og.onclick=()=>{closeSheet();startScan("gal")};
   $("#opText").onclick=openDescribe;
   $("#opManual").onclick=()=>{openReview({});R.items=[blankItem()];renderReview()};
   $("#opCancel").onclick=closeSheet;
 }
 function blankItem(name){return{nombre:name||"",porcion:"",gramos:0,kcal:"",p:"",c:"",f:""}}
-function startScan(){if(!S.apiKey){openKeySheet(true);return}$("#file").value="";$("#file").click()}
+/* On Android "cam" opens the camera directly (the system camera app, so no permission prompt) and "gal" the photo picker.
+   On iPhone the file input already offers both. */
+function startScan(src){if(!S.apiKey){openKeySheet(true);return}const f=$("#file");f.value="";
+  if(src==="cam")f.setAttribute("capture","environment");else f.removeAttribute("capture");f.click()}
 function openDescribe(){
   openSheet(`<textarea class="field" id="tDesc" placeholder="Ej. 3 tacos de pastor con piña y un agua de horchata mediana"></textarea>
   <div class="foot" style="padding:8px 4px 0">Entre más detalle (cantidades, tamaño, cómo se preparó), mejor el cálculo.</div>`,
@@ -92,13 +97,13 @@ function saveReview(){
   const e={id:R.id,ts:R.ts,meal:R.meal,name:(R.name||"").trim()||items[0].nombre,items,mult:R.mult,thumb:R.thumb||"",conf:R.conf||""};
   const ix=S.day.entries.findIndex(x=>x.id===e.id);
   if(ix>=0)S.day.entries[ix]=e;else S.day.entries.push(e);
-  const wasEdit=R.editing;closeSheet();if(S.tab!=="hoy")S.tab="hoy";saveDay();toast(wasEdit?"Cambios guardados":"Comida registrada");
+  const wasEdit=R.editing;closeSheet();if(S.tab!=="hoy")S.tab="hoy";saveDay();hap("ok");toast(wasEdit?"Cambios guardados":"Comida registrada");
 }
 
 /* ---------- Gemini key ---------- */
 function openKeySheet(firstRun){
   openSheet(`<h3 style="margin-top:2px">${firstRun?"Activa el escáner con IA":"Escáner con IA"}</h3>
-  <div class="muted" style="margin-bottom:12px">Usa Gemini de Google, gratis. La clave se guarda solo en este iPhone.</div>
+  <div class="muted" style="margin-bottom:12px">Usa Gemini de Google, gratis. La clave se guarda solo en este ${TXT.dev}.</div>
   <ol class="steps"><li>Abre <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con tu cuenta de Google.</li><li>Toca <b>Create API key</b> y cópiala.</li><li>Pégala aquí y toca <b>Probar</b>.</li></ol>
   <input class="field keybox" id="kKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…" value="${esc(S.apiKey)}">
   <button class="btn blue" style="margin-top:10px" id="kTest">Probar</button>
@@ -120,7 +125,7 @@ const openSettings=openKeySheet;
 /* ---------- activity sheets ---------- */
 function openActiveManual(){
   const cur=S.day.burn?num(S.day.burn.active):"";
-  openSheet(`<div class="muted" style="margin:4px 2px 12px">Escribe las calorías activas del día (el anillo de Moverse en la app Fitness). Si tu Apple Watch se sincroniza, este número se reemplaza.</div>
+  openSheet(`<div class="muted" style="margin:4px 2px 12px">Escribe las calorías activas del día (${ANDROID?"las que marca tu reloj o Samsung Health / Fitbit":"el anillo de Moverse en la app Fitness"}). Si tu ${TXT.watch} se sincroniza, este número se reemplaza.</div>
   <input class="field num" inputmode="numeric" id="mA" value="${cur}" placeholder="Ej. 450">`,
   {title:"Calorías activas",right:"Guardar",onRight:()=>{const v=num($("#mA").value);S.day.burn=v?{active:v,source:"manual",at:Date.now()}:null;closeSheet();saveDay();toast("Calorías activas guardadas")}});
   setTimeout(()=>{const t=$("#mA");if(t)t.focus()},300);
@@ -129,7 +134,7 @@ function openWorkout(w){
   const isNew=!w;
   w=w||{id:uid(),ts:Date.now(),type:"caminar",name:"",min:"",kcal:"",source:"manual"};
   const fromWatch=w.source==="salud";
-  openSheet(`${fromWatch?`<div class="note">Viene de tu Apple Watch. Sus calorías ya están dentro de las activas del día, por eso no se suman dos veces.</div>`:""}
+  openSheet(`${fromWatch?`<div class="note">Viene de tu ${TXT.watch}. Sus calorías ya están dentro de las activas del día, por eso no se suman dos veces.</div>`:""}
   <div class="sec" style="margin-top:4px">Tipo</div>
   <div class="types" id="wT">${WTYPES.map(t=>`<button class="${w.type===t[0]?"on":""}" data-t="${t[0]}">${ic(t[0])}${t[1]}</button>`).join("")}</div>
   <div class="sec">Detalles</div>

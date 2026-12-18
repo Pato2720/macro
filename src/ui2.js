@@ -1,7 +1,7 @@
 /* ---------- load / save ---------- */
 async function boot(){
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
-  if("serviceWorker" in navigator){
+  if("serviceWorker" in navigator&&!ANDROID){
     const hadCtrl=!!navigator.serviceWorker.controller;let reloaded=false;
     navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadCtrl&&!reloaded&&!R&&!sheetOpen()){reloaded=true;location.reload()}});
     navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
@@ -16,16 +16,17 @@ async function boot(){
     if(Math.hypot(t.clientX-s.x,t.clientY-s.y)>16)return;e.preventDefault();activate(s.b)},{passive:false});
   tb.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>activate(b)));
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.noThink=s.noThink||{};S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.noThink=s.noThink||{};S.weight=num(s.weight);S.gh=s.gh||null;S.hc=s.hc||null;S.drive=s.drive||null;S.profile=s.profile||null;S.weights=s.weights||[]}
   await loadCloudState();
   await loadDay();
   syncHealth(true);
   if(!(S.profile&&S.profile.done)){document.documentElement.classList.add("firstrun");openOnboarding(false)}
   else if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
   document.body.classList.remove("booting");
-  if(ghReady()){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
+  if(ANDROID)androidBoot();
+  if(ghReady()&&!ANDROID){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
-function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights,noThink:S.noThink||{}})}
+function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights,noThink:S.noThink||{},hc:S.hc||null,drive:S.drive||null,upd:S.upd||null})}
 function weekOf(d){const x=startOfDay(d);const dow=(x.getDay()+6)%7;const mon=addDays(x,-dow);return [...Array(7)].map((_,i)=>addDays(mon,i))}
 async function loadDay(){
   const k=keyOf(S.date);
@@ -40,7 +41,7 @@ async function saveDay(){
   S.day.date=k.slice(2);S.week[k]=S.day;render();
   try{await DB.set(k,S.day);markDirty(k)}catch(e){toast("No se pudo guardar")}
 }
-function go(tab){if(tab!==S.tab)S.anim="tab";S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();window.scrollTo(0,0)}
+function go(tab){if(tab!==S.tab){S.anim="tab";hap()}S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();window.scrollTo(0,0)}
 function setDate(d){d=startOfDay(d);if(keyOf(d)!==keyOf(S.date))S.anim=d<S.date?"fromLeft":"fromRight";S.date=d;loadDay()}
 
 /* ---------- views ---------- */
@@ -69,9 +70,9 @@ function render(){
 const renderActivity=()=>render();
 function refreshStatus(){
   const st=document.getElementById("statusLine");
-  if(st&&ghReady()&&!S.gh.error)st.innerHTML=`<span class="dot on"></span>Apple Watch · revisado ${ago(S.gh.lastSync)||"ahora"}`;
+  if(st&&healthReady()&&!healthError())st.innerHTML=`<span class="dot on"></span>${TXT.source} · revisado ${ago(healthChecked())||"ahora"}`;
   const w=document.querySelector("#sWatch .t2");
-  if(w&&ghReady()&&!S.gh.error)w.textContent="Conectado · revisado "+ago(S.gh.lastSync);
+  if(w&&healthReady()&&!healthError())w.textContent="Conectado · revisado "+ago(healthChecked());
 }
 
 function weekStrip(){
@@ -128,7 +129,7 @@ function viewHoy(){
   ${meals}
   <div class="h2">Actividad<button class="link" id="goAct">Ver todo</button></div>
   <button class="list icons" id="actCard" style="width:100%;text-align:left"><div class="row"><div class="badgeic" style="background:color-mix(in srgb,var(--cyan) 18%,transparent);color:var(--cyan)">${ic("flame")}</div>
-    <div class="main"><div class="t1">Calorías activas</div><div class="t2">${ws.length?`${ws.length} entrenamiento${ws.length>1?"s":""}`:(ghReady()?"Apple Watch conectado":"Toca para conectar tu Apple Watch")}</div></div>
+    <div class="main"><div class="t1">Calorías activas</div><div class="t2">${ws.length?`${ws.length} entrenamiento${ws.length>1?"s":""}`:(healthReady()?`${TXT.watchCap} conectado`:`Toca para conectar tu ${TXT.watch}`)}</div></div>
     <div class="val" style="color:var(--cyan)">${fmt(burned)} <small>kcal</small></div>${ic("chevR","chev")}</div></button></div>`;
 }
 function dayNav(){
@@ -143,22 +144,22 @@ function fmtMin(m){m=r0(m);return m>=60?Math.floor(m/60)+" h"+(m%60?" "+m%60+" m
 function viewActividad(){
   const d=S.day,b=d.burn,active=b?num(b.active):0,manual=burnedOf(d)-active;
   const ws=(d.workouts||[]).slice().sort((a,b)=>(a.ts||0)-(b.ts||0));
-  const ready=ghReady();
-  const status=ready?(S.gh.error?`<span class="dot err"></span><span class="danger">${esc(S.gh.error)}</span>`:`<span class="dot on"></span>Apple Watch · revisado ${ago(S.gh.lastSync)||"ahora"}`):`<span class="dot"></span>Apple Watch sin conectar`;
+  const ready=healthReady(),herr=healthError();
+  const status=ready?(herr?`<span class="dot err"></span><span class="danger">${esc(herr)}</span>`:`<span class="dot on"></span>${TXT.source} · revisado ${ago(healthChecked())||"ahora"}`):`<span class="dot"></span>${TXT.watchCap} sin conectar`;
   return `${headDate("Actividad")}${dayNav()}<div class="dz">
   <div class="card">
     <div class="k" style="font-size:15px;font-weight:600">Calorías activas</div>
     <div class="bignum" style="color:var(--cyan);margin-top:4px">${cnt("act",active)}<small>KCAL</small></div>
     ${manual>0?`<div class="muted" style="margin-top:4px">+ ${fmt(manual)} kcal de entrenamientos capturados a mano</div>`:""}
-    <div class="status" id="statusLine" style="${ready&&S.gh.error?"cursor:pointer":""}">${status}</div>
-    <div class="btns">${ready?`<button class="btn gray" id="aSync">${ic("sync")}Sincronizar</button>`:`<button class="btn blue" id="aSetup">${ic("watch")}Conectar Apple Watch</button>`}<button class="btn gray" id="aManual">${ic("pencil")}Capturar</button></div>
+    <div class="status" id="statusLine" style="${ready&&herr?"cursor:pointer":""}">${status}</div>
+    <div class="btns">${ready?`<button class="btn gray" id="aSync">${ic("sync")}Sincronizar</button>`:`<button class="btn blue" id="aSetup">${ic("watch")}${ANDROID?"Conectar reloj":"Conectar Apple Watch"}</button>`}<button class="btn gray" id="aManual">${ic("pencil")}Capturar</button></div>
   </div>
   <div class="h2">Entrenamientos<button class="link" id="aAdd">Agregar</button></div>
   ${ws.length?`<div class="list icons">${ws.map(w=>{const t=wtypeOf(w.type);return `<button class="row" data-w="${esc(w.id)}"><div class="badgeic" style="background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)">${ic(t[0])}</div>
-    <div class="main"><div class="t1">${esc(w.name||t[1])}${w.source==="salud"?`<span class="pill">${ic("watch")}Watch</span>`:""}</div><div class="t2">${fmtMin(w.min)}${w.source==="salud"?" · incluido en activas":""}</div></div>
+    <div class="main"><div class="t1">${esc(w.name||t[1])}${w.source==="salud"?`<span class="pill">${ic("watch")}${TXT.pill}</span>`:""}</div><div class="t2">${fmtMin(w.min)}${w.source==="salud"?" · incluido en activas":""}</div></div>
     <div class="val" style="color:var(--green)">${fmt(w.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`
-  :`<div class="card empty"><div class="hero green">${ic("correr")}</div><div class="t">Sin entrenamientos</div><div class="d">${ready?"Los entrenamientos de tu Apple Watch aparecen aquí solos.":"Agrégalos a mano o conecta tu Apple Watch para que aparezcan solos."}</div><button class="btn gray" id="aAdd2">${ic("plus")}Agregar entrenamiento</button></div>`}
-  ${ready?`<div class="foot">Si una automatización no corrió, puedes <button class="link" id="aForce" style="font-size:13px">pedirle los datos al iPhone</button> (abre Atajos).</div>`:""}</div>`;
+  :`<div class="card empty"><div class="hero green">${ic("correr")}</div><div class="t">Sin entrenamientos</div><div class="d">${ready?`Los entrenamientos de tu ${TXT.watch} aparecen aquí solos.`:`Agrégalos a mano o conecta tu ${TXT.watch} para que aparezcan solos.`}</div><button class="btn gray" id="aAdd2">${ic("plus")}Agregar entrenamiento</button></div>`}
+  ${ready&&!ANDROID?`<div class="foot">Si una automatización no corrió, puedes <button class="link" id="aForce" style="font-size:13px">pedirle los datos al iPhone</button> (abre Atajos).</div>`:""}</div>`;
 }
 function viewTendencias(){
   return `<div class="head"><div><div class="eyebrow">Tus promedios</div><div class="lt">Tendencias</div></div></div>
@@ -221,15 +222,16 @@ function viewAjustes(){
   <div class="sec">Conexiones</div>
   <div class="list icons">
     <button class="row" id="sKey"><div class="badgeic" style="background:color-mix(in srgb,var(--purple) 20%,transparent);color:var(--purple)">${ic("sparkle")}</div><div class="main"><div class="t1">Escáner con IA</div><div class="t2">${S.apiKey?"Gemini conectado"+(S.model?" · "+esc(S.model):""):"Falta tu clave de Gemini"}</div></div>${ic("chevR","chev")}</button>
-    <button class="row" id="sWatch"><div class="badgeic" style="background:color-mix(in srgb,var(--cyan) 18%,transparent);color:var(--cyan)">${ic("watch")}</div><div class="main"><div class="t1">Apple Watch y Salud</div><div class="t2">${ghReady()?(S.gh.error?esc(S.gh.error):"Conectado · revisado "+ago(S.gh.lastSync)):"Sin conectar"}</div></div>${ic("chevR","chev")}</button>
+    <button class="row" id="sWatch"><div class="badgeic" style="background:color-mix(in srgb,var(--cyan) 18%,transparent);color:var(--cyan)">${ic("watch")}</div><div class="main"><div class="t1">${ANDROID?"Reloj y Health Connect":"Apple Watch y Salud"}</div><div class="t2">${healthReady()?(healthError()?esc(healthError()):"Conectado · revisado "+ago(healthChecked())):"Sin conectar"}</div></div>${ic("chevR","chev")}</button>
   </div>
   <div class="sec">Tus datos</div>
   <div class="list icons">
     <button class="row" id="bCloud"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("cloud")}</div><div class="main"><div class="t1">Respaldo en la nube</div><div class="t2" id="cloudRowT2">${esc(cloudStatusText())}</div></div>${ic("chevR","chev")}</button>
-    <button class="row" id="bExport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("up")}</div><div class="main"><div class="t1">Exportar respaldo</div><div class="t2">Guárdalo en Archivos o iCloud</div></div>${ic("chevR","chev")}</button>
+    <button class="row" id="bExport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("up")}</div><div class="main"><div class="t1">Exportar respaldo</div><div class="t2">${ANDROID?"Guárdalo en Drive o en tu teléfono":"Guárdalo en Archivos o iCloud"}</div></div>${ic("chevR","chev")}</button>
     <button class="row" id="bImport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("down")}</div><div class="main"><div class="t1">Importar respaldo</div><div class="t2">Recupera tus registros</div></div>${ic("chevR","chev")}</button>
   </div>
-  <div class="foot">${ghReady()?"Tus registros se respaldan solos en tu repositorio privado de GitHub.":"Tus comidas viven en este iPhone. Activa el respaldo en la nube para no perderlas."}</div>
+  <div class="foot">${cloudReady()?(ANDROID?`Tus registros se respaldan solos en ${esc(S.drive.lugar||"la nube")}.`:"Tus registros se respaldan solos en tu repositorio privado de GitHub."):`Tus comidas viven en este ${TXT.dev}. Activa el respaldo en la nube para no perderlas.`}</div>
+  ${ANDROID?androidAboutRows():""}
 `;
 }
 function bindView(){
@@ -246,13 +248,14 @@ function bindView(){
   document.querySelectorAll("[data-entry]").forEach(el=>el.onclick=()=>{const e=S.day.entries.find(x=>x.id===el.dataset.entry);if(e)openReview({entry:JSON.parse(JSON.stringify(e))})});
   // actividad
   on("aSync",async()=>{const b=document.getElementById("aSync");b.disabled=true;b.innerHTML=`<span class="spin"></span>Revisando`;
+    if(ANDROID){const res=await syncHealth(true);render();if(!healthError())toast(res.changed?"Actualizado":"Ya estaba al día");return}
     const prev=S.gh.lastData;const res=await syncHealth(true);render();
     if(S.gh.error)return;
     if(res.files)return; // new data arrived: render() + toast already happened
     openNoNewData(prev)});
   on("aSetup",openHealthSetup);on("aManual",openActiveManual);on("aForce",runShortcut);
   on("aAdd",()=>openWorkout(null));on("aAdd2",()=>openWorkout(null));
-  on("statusLine",()=>{if(S.gh&&S.gh.error)openHealthSetup()});
+  on("statusLine",()=>{if(healthError())openHealthSetup()});
   document.querySelectorAll("[data-w]").forEach(el=>el.onclick=()=>{const w=(S.day.workouts||[]).find(x=>x.id===el.dataset.w);if(w)openWorkout(JSON.parse(JSON.stringify(w)))});
   // tendencias
   bindSeg("trSeg",v=>{S.trendRange=+v;loadTrends()});
@@ -264,7 +267,7 @@ function bindView(){
     $("#gBurn").onchange=async e=>{S.addBurn=e.target.checked;await saveSettings();markSettingsDirty()};
     on("pEdit",()=>openOnboarding(!!(S.profile&&S.profile.done)));on("pWeight",openWeightSheet);on("bCloud",openCloudSheet);
     on("sKey",()=>openKeySheet(false));on("sWatch",openHealthSetup);
-    on("bExport",exportBackup);on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
+    on("bExport",exportBackup);if(ANDROID)bindAndroidSettings();on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
   }
 }
 

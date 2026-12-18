@@ -413,6 +413,7 @@ const P={
   plus:'<path d="M12 5v14M5 12h14"/>',
   chart:'<path d="M5 20V11M10 20V5M15 20v-7M20 20V9"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5"/><circle cx="12" cy="12" r="7"/>',
+  image:'<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m4 17 4.6-4.4a1.6 1.6 0 0 1 2.2 0L15 16.5l1.6-1.5a1.6 1.6 0 0 1 2.2 0l1.7 1.6"/>',
   camera:'<path d="M3.2 9.2A2.7 2.7 0 0 1 5.9 6.5h1.6l1.1-1.6c.35-.5.9-.8 1.5-.8h3.8c.6 0 1.15.3 1.5.8l1.1 1.6h1.6a2.7 2.7 0 0 1 2.7 2.7v8.1a2.7 2.7 0 0 1-2.7 2.7H5.9a2.7 2.7 0 0 1-2.7-2.7z"/><circle cx="12" cy="13.1" r="3.7"/>',
   text:'<path d="M5 6h14M5 11h14M5 16h9"/>',
   pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
@@ -540,6 +541,249 @@ function bindSeg(id,cb){
 // would make iOS wait for JavaScript on every scroll, which delays taps, so there is none.
 ["gesturestart","gesturechange"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
 
+/* ---------- platform: iPhone / web vs the Android app ----------
+   The same code runs in Safari (iPhone) and inside the Android app. Everything Android-only is behind ANDROID.
+   Android reads Health Connect natively (no Shortcuts, no GitHub token) and keeps its cloud backup in one
+   file the person picks once in Google Drive (or any cloud app) through Android's own file picker. */
+const CAPX=window.Capacitor;
+const ANDROID=!!(CAPX&&typeof CAPX.getPlatform==="function"&&CAPX.getPlatform()==="android");
+const plug=n=>ANDROID&&window.capacitorExports?capacitorExports.registerPlugin(n):null;
+const HC=plug("Salud"),FILES=plug("Respaldo"),APPN=plug("App"),HAPT=plug("Haptics");
+const APP_VERSION=window.MF_VERSION||"dev";
+const TXT=ANDROID?{dev:"teléfono",watch:"reloj",watchCap:"Reloj",source:"Health Connect",pill:"Reloj"}
+                 :{dev:"iPhone",watch:"Apple Watch",watchCap:"Apple Watch",source:"Apple Watch",pill:"Watch"};
+function hap(kind){if(!HAPT)return;try{(kind==="ok"?HAPT.notification({type:"SUCCESS"}):HAPT.impact({style:"LIGHT"})).catch(()=>{})}catch(e){}}
+function healthReady(){return ANDROID?!!(S.hc&&S.hc.on):ghReady()}
+function healthError(){return ANDROID?((S.hc&&S.hc.error)||""):((S.gh&&S.gh.error)||"")}
+function healthChecked(){return ANDROID?(S.hc&&S.hc.lastSync):(S.gh&&S.gh.lastSync)}
+function cloudReady(){return ANDROID?!!(S.drive&&S.drive.uri):ghReady()}
+
+/* --- Health Connect --- */
+function bmrNow(){const pr=S.profile;if(!pr||!pr.done)return 0;const w=num(pr.weight)||num(S.weight),h=num(pr.height),a=num(pr.age);
+  if(!w||!h||!a)return 0;return Math.max(0,10*w+6.25*h-5*a+(pr.sex==="h"?5:-161))}
+let hcSyncing=null,hcLast=0;
+function syncHC(force){
+  if(!HC||!healthReady())return Promise.resolve({files:0,changed:0,skipped:true});
+  if(hcSyncing)return hcSyncing;
+  if(!force&&Date.now()-hcLast<15000)return Promise.resolve({files:0,changed:0,skipped:true});
+  hcLast=Date.now();
+  hcSyncing=(async()=>{
+    let changed=0,n=0;const had=S.hc.error||"";
+    try{
+      // first read after connecting brings a month of history and a year of weights; after that, the last week
+      const full=!!S.hc.full;
+      const r=await HC.leer({dias:full?30:7,diasPeso:full?365:30,bmr:bmrNow()});
+      const days={};
+      for(const d of r.dias||[]){
+        const ws=(d.entrenos||[]).map(w=>({name:w.nombre,min:num(w.min),kcal:num(w.kcal)}));
+        const act=d.activa==null?null:num(d.activa);
+        if(!(act>0)&&!ws.length)continue; // days with nothing recorded are left alone
+        days["d-"+d.fecha]={active:act||0,hasActive:act!=null,workouts:ws};n++;
+      }
+      changed=await mergeSalud(days);
+      changed+=mergeHCWeights(r.pesos||[]);
+      const p=r.permisos||{};S.hc.perm=p;S.hc.full=false;
+      S.hc.error=p.alguno===false?"MasterFit ya no tiene permiso en Health Connect":"";
+      S.hc.lastSync=Date.now();if(n)S.hc.lastData=Date.now();
+      if(full||changed||had!==S.hc.error||Date.now()-(S.hc.savedAt||0)>300000){S.hc.savedAt=Date.now();await saveSettings()}
+      if(changed||had!==S.hc.error)render();else refreshStatus();
+    }catch(e){
+      const msg=e&&e.code==="PERM"?"Faltan permisos de Health Connect":e&&e.code==="NO_HC"?"Health Connect no está disponible":"No pude leer Health Connect";
+      if(msg!==S.hc.error){S.hc.error=msg;await saveSettings();render()}
+    }
+    return {files:n,changed};
+  })().finally(()=>{hcSyncing=null});
+  return hcSyncing;
+}
+/* weights from a smart scale or another app: added for days you did not weigh yourself; your own entries win */
+function mergeHCWeights(list){
+  if(!list.length)return 0;
+  const ws=(S.weights||[]).slice();let ch=0;
+  for(const p of list){
+    const kg=Math.round(num(p.kg)*10)/10;if(!(kg>=25&&kg<=400)||!p.fecha)continue;
+    const i=ws.findIndex(w=>w.d===p.fecha);
+    if(i<0){ws.push({d:p.fecha,kg,src:"hc"});ch++}
+    else if(ws[i].src==="hc"&&ws[i].kg!==kg){ws[i]={...ws[i],kg};ch++}
+  }
+  if(!ch)return 0;
+  ws.sort((a,b)=>a.d.localeCompare(b.d));S.weights=ws;
+  const last=ws[ws.length-1];S.weight=last.kg;if(S.profile&&S.profile.done)S.profile.weight=last.kg;
+  saveSettings();markSettingsDirty();
+  return ch;
+}
+async function openHCSetup(){
+  if(!HC){toast("Esta función necesita la versión más reciente de la app");return}
+  let st="no";try{st=(await HC.disponible()).estado}catch(e){}
+  const hero=`<div class="hero-big" style="color:var(--cyan);background:color-mix(in srgb,var(--cyan) 16%,transparent)">${ic("watch")}</div>`;
+  if(st!=="ok"){
+    openSheet(`${hero}<h3 style="text-align:center">${st==="instalar"?"Falta Health Connect":"Health Connect no está disponible"}</h3>
+    <div class="muted" style="text-align:center;margin-bottom:16px">${st==="instalar"?"Tu teléfono necesita la app Health Connect de Google, que es gratis. Instálala o actualízala y regresa aquí.":"Este teléfono no es compatible con Health Connect. Puedes capturar tus calorías y entrenamientos a mano."}</div>
+    ${st==="instalar"?`<button class="btn blue" id="hcInstall">Instalar Health Connect</button>`:""}
+    <button class="btn gray" style="margin-top:10px" id="hcClose">Cerrar</button>`);
+    const i=$("#hcInstall");if(i)i.onclick=()=>{HC.abrir().catch(()=>toast("No pude abrir Google Play"))};
+    $("#hcClose").onclick=closeSheet;return;
+  }
+  if(!healthReady()){
+    openSheet(`${hero}<h3 style="text-align:center">Conecta tu reloj</h3>
+    <div class="muted" style="text-align:center;margin-bottom:16px">MasterFit lee de Health Connect tus calorías activas, entrenamientos, pasos y peso. Ahí los guardan Samsung Health (Galaxy Watch), Fitbit y Pixel Watch, Garmin Connect, Google Fit y las básculas inteligentes.</div>
+    <button class="btn blue" id="hcGo">${ic("watch")}Conectar Health Connect</button>
+    <div class="foot" style="padding:12px 4px 0">Se abre la pantalla de permisos de Android. Activa todo y regresa. MasterFit solo lee: nunca escribe ni borra nada.</div>
+    <button class="btn gray" style="margin-top:12px" id="hcClose">Ahora no</button>`);
+    $("#hcClose").onclick=closeSheet;
+    $("#hcGo").onclick=async()=>{
+      const b=$("#hcGo");b.disabled=true;
+      try{
+        const p=await HC.pedirPermisos();
+        if(p.alguno){S.hc={on:true,full:true,perm:p};await saveSettings();closeSheet();hap("ok");toast("Reloj conectado");await syncHealth(true);render();
+          if(!p.todos)setTimeout(()=>toast("Algunos datos quedaron sin permiso. Puedes darlos en Ajustes"),2800)}
+        else{b.disabled=false;toast("No diste permisos. Puedes intentarlo de nuevo.")}
+      }catch(e){b.disabled=false;toast("No se pudo abrir Health Connect")}
+    };
+    return;
+  }
+  const p=S.hc.perm||{},err=healthError();
+  const prow=(t,ok)=>`<div class="row"><div class="main"><div class="t1">${t}</div></div><span class="${ok?"ok":"muted"}">${ok?"Permitido":"Sin permiso"}</span></div>`;
+  const missing=!(p.activas&&p.entrenos&&p.peso&&p.pasos);
+  openSheet(`<div class="list">
+    <div class="row"><div class="main"><div class="t1">Estado</div><div class="t2 wrap">${err?`<span class="danger">${esc(err)}</span>`:"Conectado · revisado "+esc(ago(healthChecked())||"ahora")}</div></div></div>
+    ${prow("Calorías activas",p.activas)}${prow("Entrenamientos",p.entrenos)}${prow("Peso",p.peso)}${prow("Pasos",p.pasos)}
+  </div>
+  <div class="btns"><button class="btn gray" id="hcSync">${ic("sync")}Sincronizar</button><button class="btn gray" id="hcPerm">${ic("gear")}${missing?"Dar permisos":"Permisos"}</button></div>
+  <div class="note" style="margin-top:14px"><b>¿No aparecen tus datos?</b> Abre la app de tu reloj (Samsung Health, Fitbit, Garmin Connect…) y en sus ajustes activa compartir con Health Connect. Lo nuevo llega en cuanto tu reloj sincroniza con el teléfono.</div>
+  <button class="btn gray danger" style="margin-top:14px;width:100%" id="hcOff">Desconectar</button>`,{title:"Reloj y Health Connect",left:"Cerrar",right:""});
+  $("#hcSync").onclick=async()=>{const b=$("#hcSync");b.disabled=true;b.innerHTML='<span class="spin"></span>Revisando';const r=await syncHealth(true);openHCSetup();toast(healthError()||(r.changed?"Actualizado":"Ya estaba al día"))};
+  $("#hcPerm").onclick=async()=>{
+    try{if(missing){const np=await HC.pedirPermisos();S.hc.perm=np;await saveSettings();await syncHealth(true);openHCSetup()}else await HC.abrir()}
+    catch(e){toast("No se pudo abrir Health Connect")}};
+  const off=$("#hcOff");off.onclick=async()=>{if(off.dataset.sure){S.hc=null;await saveSettings();closeSheet();render();toast("Reloj desconectado")}
+    else{off.dataset.sure="1";off.textContent="Toca otra vez para desconectar"}};
+}
+
+/* --- cloud backup in one file (Google Drive or wherever the person chooses) --- */
+function fullPayload(all){
+  const days={};Object.keys(all).forEach(k=>{if(/^d-\d{4}-\d{2}-\d{2}$/.test(k))days[k]=all[k]});
+  return{...settingsPayload(),tipo:"completo",version:3,days};
+}
+async function driveBackup(){
+  if(!cloudReady()||!FILES)return{ok:false,reason:"nodrive"};
+  if(backingUp)return backingUp;
+  clearTimeout(backupTimer);
+  backingUp=(async()=>{
+    try{
+      const all=await DB.all();
+      await FILES.escribir({uri:S.drive.uri,texto:JSON.stringify(fullPayload(all))});
+      cloud.dirty=[];cloud.settingsDirty=false;cloud.last=Date.now();cloud.error="";await saveCloudState();
+      return{ok:true};
+    }catch(e){
+      cloud.error=e&&e.code==="PERM"?"Se perdió el acceso al archivo. Elígelo de nuevo":"No se pudo guardar, se reintentará";
+      await saveCloudState();return{ok:false,reason:"err"};
+    }finally{backingUp=null;refreshCloudStatus()}
+  })();
+  return backingUp;
+}
+/* pick an existing backup (new phone): bring it in, then keep saving to that same file */
+async function restoreFromPicker(){
+  let f;try{f=await FILES.abrir()}catch(e){return null}
+  const txt=(await FILES.leer({uri:f.uri})).texto;
+  let data;try{data=JSON.parse(txt)}catch(e){throw new Error("formato")}
+  const n=await applyBackupData(data);
+  if(f.persistente){S.drive={uri:f.uri,nombre:f.nombre,lugar:f.lugar};await saveSettings();await driveBackup()}
+  return{n,lugar:f.lugar,kept:!!f.persistente};
+}
+function afterRestore(r){
+  // restored on first launch with a finished profile: skip the welcome questions
+  if(document.documentElement.classList.contains("firstrun")&&S.profile&&S.profile.done){
+    closeSheet();document.documentElement.classList.remove("firstrun");render();
+    if(!S.apiKey)setTimeout(()=>openKeySheet(true),600);
+  }else{closeSheet();render()}
+  hap("ok");toast(`Restaurados ${r.n} días`+(r.kept?` · se seguirá respaldando en ${r.lugar}`:""));
+}
+function openDriveSheet(){
+  const hero=`<div class="hero-big" style="color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,transparent)">${ic("cloud")}</div>`;
+  const pickNew=async()=>{
+    try{
+      const f=await FILES.crear({nombre:"MasterFit respaldo.json"});
+      if(S.drive&&S.drive.uri&&S.drive.uri!==f.uri)FILES.soltar({uri:S.drive.uri}).catch(()=>{});
+      S.drive={uri:f.uri,nombre:f.nombre,lugar:f.lugar};await saveSettings();cloud.last=0;
+      const r=await driveBackup();closeSheet();render();
+      if(r.ok){hap("ok");toast(`Respaldo guardado en ${f.lugar}`)}else toast("No se pudo guardar el respaldo");
+    }catch(e){if(!(e&&e.code==="CANCEL"))toast("No se pudo crear el archivo")}
+  };
+  const pickOld=async()=>{
+    try{const r=await restoreFromPicker();if(r)afterRestore(r)}
+    catch(e){toast("Ese archivo no es un respaldo de MasterFit")}
+  };
+  if(!cloudReady()){
+    openSheet(`${hero}<h3 style="text-align:center">Respaldo en la nube</h3>
+    <div class="muted" style="text-align:center;margin-bottom:16px">Elige una sola vez dónde guardar tu respaldo: Google Drive, OneDrive o tu teléfono. Después se actualiza solo cada vez que registras algo. Sin claves ni cuentas extra.</div>
+    <button class="btn blue" id="dvNew">${ic("cloud")}Elegir dónde guardar</button>
+    <button class="btn gray" style="margin-top:10px" id="dvOld">${ic("down")}Ya tengo un respaldo</button>
+    <div class="foot" style="padding:12px 4px 0">En la ventana que se abre, toca el menú de la izquierda y elige Drive. Ahí toca Guardar.</div>`);
+    $("#dvNew").onclick=pickNew;$("#dvOld").onclick=pickOld;return;
+  }
+  openSheet(`<div class="muted" style="margin:4px 2px 12px">Tus registros se guardan en <b style="color:var(--text)">${esc(S.drive.nombre||"MasterFit respaldo.json")}</b>, en ${esc(S.drive.lugar||"la nube")}. Tu clave de Gemini nunca se guarda ahí.</div>
+  <div class="list">
+    <div class="row"><div class="main"><div class="t1">Estado</div><div class="t2 wrap" id="cloudT2">${esc(cloudStatusText())}</div></div></div>
+    <label class="row"><div class="main"><div class="t1">Respaldo automático</div><div class="t2 wrap">Unos segundos después de cada cambio</div></div><span class="switch"><input type="checkbox" id="cbAuto" ${cloud.auto!==false?"checked":""}><i></i></span></label>
+  </div>
+  <div class="btns"><button class="btn gray" id="cbNow">${ic("up")}Respaldar ahora</button><button class="btn gray" id="cbRestore">${ic("down")}Restaurar</button></div>
+  <button class="btn gray" style="margin-top:10px;width:100%" id="dvMove">${ic("cloud")}Cambiar ubicación</button>
+  <div class="foot" style="padding:10px 4px 0">Restaurar no borra nada de este teléfono: combina lo que hay en el respaldo con lo que ya tienes.</div>`,{title:"Respaldo en la nube",left:"Cerrar",right:""});
+  $("#cbAuto").onchange=e=>{cloud.auto=e.target.checked;saveCloudState();if(cloud.auto)scheduleBackup(1000);refreshCloudStatus()};
+  $("#cbNow").onclick=async()=>{const b=$("#cbNow");b.disabled=true;b.innerHTML='<span class="spin"></span>Respaldando';const r=await driveBackup();b.disabled=false;b.innerHTML=ic("up")+"Respaldar ahora";if(r.ok)hap("ok");toast(r.ok?"Respaldo completo":"No se pudo respaldar")};
+  $("#cbRestore").onclick=async()=>{const b=$("#cbRestore");b.disabled=true;b.innerHTML='<span class="spin"></span>Restaurando';
+    try{const t=(await FILES.leer({uri:S.drive.uri})).texto;const n=await applyBackupData(JSON.parse(t));render();toast(`Restaurados ${n} días`)}
+    catch(e){toast(e&&e.code==="PERM"?"Se perdió el acceso al archivo. Elígelo de nuevo":"No pude leer el respaldo")}
+    b.disabled=false;b.innerHTML=ic("down")+"Restaurar"};
+  $("#dvMove").onclick=pickNew;
+}
+
+/* --- Android app: back button, updates, start-up --- */
+let updShown=false;
+function vnum(v){return String(v).split(".").map(n=>parseInt(n,10)||0)}
+function isNewer(v){if(APP_VERSION==="dev")return false;const a=vnum(v),b=vnum(APP_VERSION);for(let i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)>(b[i]||0)}return false}
+async function checkUpdate(force){
+  if(!ANDROID)return false;
+  if(!force&&S.upd&&Date.now()-(S.upd.checked||0)<6*3600e3){if(S.upd.v&&isNewer(S.upd.v))announceUpdate();return !!(S.upd.v&&isNewer(S.upd.v))}
+  try{
+    const r=await fetch("https://api.github.com/repos/Pato2720/macro/releases?per_page=20",{cache:"no-store"});
+    if(!r.ok)return false;
+    const rel=(await r.json()).find(x=>/^android-v/.test(x.tag_name)&&!x.draft&&!x.prerelease);if(!rel)return false;
+    const a=(rel.assets||[]).find(x=>/\.apk$/i.test(x.name));
+    S.upd={checked:Date.now(),v:rel.tag_name.replace(/^android-v/,""),url:a?a.browser_download_url:rel.html_url};saveSettings();
+    if(isNewer(S.upd.v)){announceUpdate();return true}
+  }catch(e){}
+  return false;
+}
+function announceUpdate(){if(updShown)return;updShown=true;setTimeout(()=>toast("Hay una versión nueva de MasterFit. Actualízala en Ajustes"),2500);if(S.tab==="ajustes")render()}
+function androidAboutRows(){
+  const up=S.upd&&S.upd.v&&isNewer(S.upd.v);
+  return `<div class="sec">App</div><div class="list icons">
+    ${up?`<button class="row" id="bUpd"><div class="badgeic" style="background:var(--blue);color:#fff">${ic("down")}</div><div class="main"><div class="t1">Actualizar a la versión ${esc(S.upd.v)}</div><div class="t2">Se descarga e instalas encima, sin perder nada</div></div>${ic("chevR","chev")}</button>`:""}
+    <button class="row" id="bVer"><div class="badgeic" style="background:color-mix(in srgb,var(--sec) 22%,transparent);color:var(--text)">${ic("info")}</div><div class="main"><div class="t1">MasterFit para Android</div><div class="t2">Versión ${esc(APP_VERSION)}${up?"":" · toca para buscar actualizaciones"}</div></div></button>
+  </div>`;
+}
+function bindAndroidSettings(){
+  const u=document.getElementById("bUpd");if(u)u.onclick=()=>{toast("Descargando… abre el archivo al terminar para instalar");setTimeout(()=>{location.href=S.upd.url},400)};
+  const v=document.getElementById("bVer");if(v)v.onclick=async()=>{toast("Buscando actualizaciones…");const n=await checkUpdate(true);if(!n)toast("Tienes la versión más reciente");else render()};
+}
+function androidBoot(){
+  if(APPN){
+    APPN.addListener("backButton",()=>{
+      if(sheetOpen()){if(!sheetLocked)closeSheet();return}
+      if(S.tab!=="hoy"){go("hoy");return}
+      APPN.minimizeApp();
+    });
+    APPN.addListener("resume",()=>{syncHealth(true);if(cloudReady()&&FILES)FILES.estado({uri:S.drive.uri}).then(checkDriveAccess).catch(()=>{})});
+  }
+  if(cloudReady()&&FILES){
+    FILES.estado({uri:S.drive.uri}).then(checkDriveAccess).catch(()=>{});
+    if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000);
+  }
+  setTimeout(()=>checkUpdate(false),4000);
+}
+function checkDriveAccess(r){if(r&&r.ok===false&&!cloud.error){cloud.error="Se perdió el acceso al archivo. Elígelo de nuevo";saveCloudState();refreshCloudStatus()}}
+
 /* ---------- storage: IndexedDB with localStorage fallback ---------- */
 const DB=(function(){
   let dbp=null;
@@ -569,7 +813,7 @@ const DB=(function(){
 /* ---------- load / save ---------- */
 async function boot(){
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
-  if("serviceWorker" in navigator){
+  if("serviceWorker" in navigator&&!ANDROID){
     const hadCtrl=!!navigator.serviceWorker.controller;let reloaded=false;
     navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadCtrl&&!reloaded&&!R&&!sheetOpen()){reloaded=true;location.reload()}});
     navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
@@ -584,16 +828,17 @@ async function boot(){
     if(Math.hypot(t.clientX-s.x,t.clientY-s.y)>16)return;e.preventDefault();activate(s.b)},{passive:false});
   tb.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>activate(b)));
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.noThink=s.noThink||{};S.weight=num(s.weight);S.gh=s.gh||null;S.profile=s.profile||null;S.weights=s.weights||[]}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.noThink=s.noThink||{};S.weight=num(s.weight);S.gh=s.gh||null;S.hc=s.hc||null;S.drive=s.drive||null;S.profile=s.profile||null;S.weights=s.weights||[]}
   await loadCloudState();
   await loadDay();
   syncHealth(true);
   if(!(S.profile&&S.profile.done)){document.documentElement.classList.add("firstrun");openOnboarding(false)}
   else if(!S.apiKey)setTimeout(()=>openKeySheet(true),500);
   document.body.classList.remove("booting");
-  if(ghReady()){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
+  if(ANDROID)androidBoot();
+  if(ghReady()&&!ANDROID){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
-function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights,noThink:S.noThink||{}})}
+function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights,noThink:S.noThink||{},hc:S.hc||null,drive:S.drive||null,upd:S.upd||null})}
 function weekOf(d){const x=startOfDay(d);const dow=(x.getDay()+6)%7;const mon=addDays(x,-dow);return [...Array(7)].map((_,i)=>addDays(mon,i))}
 async function loadDay(){
   const k=keyOf(S.date);
@@ -608,7 +853,7 @@ async function saveDay(){
   S.day.date=k.slice(2);S.week[k]=S.day;render();
   try{await DB.set(k,S.day);markDirty(k)}catch(e){toast("No se pudo guardar")}
 }
-function go(tab){if(tab!==S.tab)S.anim="tab";S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();window.scrollTo(0,0)}
+function go(tab){if(tab!==S.tab){S.anim="tab";hap()}S.tab=tab;try{localStorage.setItem("macros-tab",tab)}catch(e){}render();window.scrollTo(0,0)}
 function setDate(d){d=startOfDay(d);if(keyOf(d)!==keyOf(S.date))S.anim=d<S.date?"fromLeft":"fromRight";S.date=d;loadDay()}
 
 /* ---------- views ---------- */
@@ -637,9 +882,9 @@ function render(){
 const renderActivity=()=>render();
 function refreshStatus(){
   const st=document.getElementById("statusLine");
-  if(st&&ghReady()&&!S.gh.error)st.innerHTML=`<span class="dot on"></span>Apple Watch · revisado ${ago(S.gh.lastSync)||"ahora"}`;
+  if(st&&healthReady()&&!healthError())st.innerHTML=`<span class="dot on"></span>${TXT.source} · revisado ${ago(healthChecked())||"ahora"}`;
   const w=document.querySelector("#sWatch .t2");
-  if(w&&ghReady()&&!S.gh.error)w.textContent="Conectado · revisado "+ago(S.gh.lastSync);
+  if(w&&healthReady()&&!healthError())w.textContent="Conectado · revisado "+ago(healthChecked());
 }
 
 function weekStrip(){
@@ -696,7 +941,7 @@ function viewHoy(){
   ${meals}
   <div class="h2">Actividad<button class="link" id="goAct">Ver todo</button></div>
   <button class="list icons" id="actCard" style="width:100%;text-align:left"><div class="row"><div class="badgeic" style="background:color-mix(in srgb,var(--cyan) 18%,transparent);color:var(--cyan)">${ic("flame")}</div>
-    <div class="main"><div class="t1">Calorías activas</div><div class="t2">${ws.length?`${ws.length} entrenamiento${ws.length>1?"s":""}`:(ghReady()?"Apple Watch conectado":"Toca para conectar tu Apple Watch")}</div></div>
+    <div class="main"><div class="t1">Calorías activas</div><div class="t2">${ws.length?`${ws.length} entrenamiento${ws.length>1?"s":""}`:(healthReady()?`${TXT.watchCap} conectado`:`Toca para conectar tu ${TXT.watch}`)}</div></div>
     <div class="val" style="color:var(--cyan)">${fmt(burned)} <small>kcal</small></div>${ic("chevR","chev")}</div></button></div>`;
 }
 function dayNav(){
@@ -711,22 +956,22 @@ function fmtMin(m){m=r0(m);return m>=60?Math.floor(m/60)+" h"+(m%60?" "+m%60+" m
 function viewActividad(){
   const d=S.day,b=d.burn,active=b?num(b.active):0,manual=burnedOf(d)-active;
   const ws=(d.workouts||[]).slice().sort((a,b)=>(a.ts||0)-(b.ts||0));
-  const ready=ghReady();
-  const status=ready?(S.gh.error?`<span class="dot err"></span><span class="danger">${esc(S.gh.error)}</span>`:`<span class="dot on"></span>Apple Watch · revisado ${ago(S.gh.lastSync)||"ahora"}`):`<span class="dot"></span>Apple Watch sin conectar`;
+  const ready=healthReady(),herr=healthError();
+  const status=ready?(herr?`<span class="dot err"></span><span class="danger">${esc(herr)}</span>`:`<span class="dot on"></span>${TXT.source} · revisado ${ago(healthChecked())||"ahora"}`):`<span class="dot"></span>${TXT.watchCap} sin conectar`;
   return `${headDate("Actividad")}${dayNav()}<div class="dz">
   <div class="card">
     <div class="k" style="font-size:15px;font-weight:600">Calorías activas</div>
     <div class="bignum" style="color:var(--cyan);margin-top:4px">${cnt("act",active)}<small>KCAL</small></div>
     ${manual>0?`<div class="muted" style="margin-top:4px">+ ${fmt(manual)} kcal de entrenamientos capturados a mano</div>`:""}
-    <div class="status" id="statusLine" style="${ready&&S.gh.error?"cursor:pointer":""}">${status}</div>
-    <div class="btns">${ready?`<button class="btn gray" id="aSync">${ic("sync")}Sincronizar</button>`:`<button class="btn blue" id="aSetup">${ic("watch")}Conectar Apple Watch</button>`}<button class="btn gray" id="aManual">${ic("pencil")}Capturar</button></div>
+    <div class="status" id="statusLine" style="${ready&&herr?"cursor:pointer":""}">${status}</div>
+    <div class="btns">${ready?`<button class="btn gray" id="aSync">${ic("sync")}Sincronizar</button>`:`<button class="btn blue" id="aSetup">${ic("watch")}${ANDROID?"Conectar reloj":"Conectar Apple Watch"}</button>`}<button class="btn gray" id="aManual">${ic("pencil")}Capturar</button></div>
   </div>
   <div class="h2">Entrenamientos<button class="link" id="aAdd">Agregar</button></div>
   ${ws.length?`<div class="list icons">${ws.map(w=>{const t=wtypeOf(w.type);return `<button class="row" data-w="${esc(w.id)}"><div class="badgeic" style="background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)">${ic(t[0])}</div>
-    <div class="main"><div class="t1">${esc(w.name||t[1])}${w.source==="salud"?`<span class="pill">${ic("watch")}Watch</span>`:""}</div><div class="t2">${fmtMin(w.min)}${w.source==="salud"?" · incluido en activas":""}</div></div>
+    <div class="main"><div class="t1">${esc(w.name||t[1])}${w.source==="salud"?`<span class="pill">${ic("watch")}${TXT.pill}</span>`:""}</div><div class="t2">${fmtMin(w.min)}${w.source==="salud"?" · incluido en activas":""}</div></div>
     <div class="val" style="color:var(--green)">${fmt(w.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`
-  :`<div class="card empty"><div class="hero green">${ic("correr")}</div><div class="t">Sin entrenamientos</div><div class="d">${ready?"Los entrenamientos de tu Apple Watch aparecen aquí solos.":"Agrégalos a mano o conecta tu Apple Watch para que aparezcan solos."}</div><button class="btn gray" id="aAdd2">${ic("plus")}Agregar entrenamiento</button></div>`}
-  ${ready?`<div class="foot">Si una automatización no corrió, puedes <button class="link" id="aForce" style="font-size:13px">pedirle los datos al iPhone</button> (abre Atajos).</div>`:""}</div>`;
+  :`<div class="card empty"><div class="hero green">${ic("correr")}</div><div class="t">Sin entrenamientos</div><div class="d">${ready?`Los entrenamientos de tu ${TXT.watch} aparecen aquí solos.`:`Agrégalos a mano o conecta tu ${TXT.watch} para que aparezcan solos.`}</div><button class="btn gray" id="aAdd2">${ic("plus")}Agregar entrenamiento</button></div>`}
+  ${ready&&!ANDROID?`<div class="foot">Si una automatización no corrió, puedes <button class="link" id="aForce" style="font-size:13px">pedirle los datos al iPhone</button> (abre Atajos).</div>`:""}</div>`;
 }
 function viewTendencias(){
   return `<div class="head"><div><div class="eyebrow">Tus promedios</div><div class="lt">Tendencias</div></div></div>
@@ -789,15 +1034,16 @@ function viewAjustes(){
   <div class="sec">Conexiones</div>
   <div class="list icons">
     <button class="row" id="sKey"><div class="badgeic" style="background:color-mix(in srgb,var(--purple) 20%,transparent);color:var(--purple)">${ic("sparkle")}</div><div class="main"><div class="t1">Escáner con IA</div><div class="t2">${S.apiKey?"Gemini conectado"+(S.model?" · "+esc(S.model):""):"Falta tu clave de Gemini"}</div></div>${ic("chevR","chev")}</button>
-    <button class="row" id="sWatch"><div class="badgeic" style="background:color-mix(in srgb,var(--cyan) 18%,transparent);color:var(--cyan)">${ic("watch")}</div><div class="main"><div class="t1">Apple Watch y Salud</div><div class="t2">${ghReady()?(S.gh.error?esc(S.gh.error):"Conectado · revisado "+ago(S.gh.lastSync)):"Sin conectar"}</div></div>${ic("chevR","chev")}</button>
+    <button class="row" id="sWatch"><div class="badgeic" style="background:color-mix(in srgb,var(--cyan) 18%,transparent);color:var(--cyan)">${ic("watch")}</div><div class="main"><div class="t1">${ANDROID?"Reloj y Health Connect":"Apple Watch y Salud"}</div><div class="t2">${healthReady()?(healthError()?esc(healthError()):"Conectado · revisado "+ago(healthChecked())):"Sin conectar"}</div></div>${ic("chevR","chev")}</button>
   </div>
   <div class="sec">Tus datos</div>
   <div class="list icons">
     <button class="row" id="bCloud"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("cloud")}</div><div class="main"><div class="t1">Respaldo en la nube</div><div class="t2" id="cloudRowT2">${esc(cloudStatusText())}</div></div>${ic("chevR","chev")}</button>
-    <button class="row" id="bExport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("up")}</div><div class="main"><div class="t1">Exportar respaldo</div><div class="t2">Guárdalo en Archivos o iCloud</div></div>${ic("chevR","chev")}</button>
+    <button class="row" id="bExport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("up")}</div><div class="main"><div class="t1">Exportar respaldo</div><div class="t2">${ANDROID?"Guárdalo en Drive o en tu teléfono":"Guárdalo en Archivos o iCloud"}</div></div>${ic("chevR","chev")}</button>
     <button class="row" id="bImport"><div class="badgeic" style="background:color-mix(in srgb,var(--blue) 20%,transparent);color:var(--blue)">${ic("down")}</div><div class="main"><div class="t1">Importar respaldo</div><div class="t2">Recupera tus registros</div></div>${ic("chevR","chev")}</button>
   </div>
-  <div class="foot">${ghReady()?"Tus registros se respaldan solos en tu repositorio privado de GitHub.":"Tus comidas viven en este iPhone. Activa el respaldo en la nube para no perderlas."}</div>
+  <div class="foot">${cloudReady()?(ANDROID?`Tus registros se respaldan solos en ${esc(S.drive.lugar||"la nube")}.`:"Tus registros se respaldan solos en tu repositorio privado de GitHub."):`Tus comidas viven en este ${TXT.dev}. Activa el respaldo en la nube para no perderlas.`}</div>
+  ${ANDROID?androidAboutRows():""}
 `;
 }
 function bindView(){
@@ -814,13 +1060,14 @@ function bindView(){
   document.querySelectorAll("[data-entry]").forEach(el=>el.onclick=()=>{const e=S.day.entries.find(x=>x.id===el.dataset.entry);if(e)openReview({entry:JSON.parse(JSON.stringify(e))})});
   // actividad
   on("aSync",async()=>{const b=document.getElementById("aSync");b.disabled=true;b.innerHTML=`<span class="spin"></span>Revisando`;
+    if(ANDROID){const res=await syncHealth(true);render();if(!healthError())toast(res.changed?"Actualizado":"Ya estaba al día");return}
     const prev=S.gh.lastData;const res=await syncHealth(true);render();
     if(S.gh.error)return;
     if(res.files)return; // new data arrived: render() + toast already happened
     openNoNewData(prev)});
   on("aSetup",openHealthSetup);on("aManual",openActiveManual);on("aForce",runShortcut);
   on("aAdd",()=>openWorkout(null));on("aAdd2",()=>openWorkout(null));
-  on("statusLine",()=>{if(S.gh&&S.gh.error)openHealthSetup()});
+  on("statusLine",()=>{if(healthError())openHealthSetup()});
   document.querySelectorAll("[data-w]").forEach(el=>el.onclick=()=>{const w=(S.day.workouts||[]).find(x=>x.id===el.dataset.w);if(w)openWorkout(JSON.parse(JSON.stringify(w)))});
   // tendencias
   bindSeg("trSeg",v=>{S.trendRange=+v;loadTrends()});
@@ -832,7 +1079,7 @@ function bindView(){
     $("#gBurn").onchange=async e=>{S.addBurn=e.target.checked;await saveSettings();markSettingsDirty()};
     on("pEdit",()=>openOnboarding(!!(S.profile&&S.profile.done)));on("pWeight",openWeightSheet);on("bCloud",openCloudSheet);
     on("sKey",()=>openKeySheet(false));on("sWatch",openHealthSetup);
-    on("bExport",exportBackup);on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
+    on("bExport",exportBackup);if(ANDROID)bindAndroidSettings();on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
   }
 }
 
@@ -1059,18 +1306,23 @@ function squareThumb(im,size){const s=Math.min(im.naturalWidth,im.naturalHeight)
 function openAddSheet(){
   openSheet(`<h3 style="margin-top:2px">Registrar comida</h3><div class="muted" style="margin-bottom:12px">Se guarda en ${esc(dayLabel(S.date,true).toLowerCase())}.</div>
   <div class="action-list">
-    <button id="opPhoto"><div class="badgeic" style="background:var(--red);color:#fff">${ic("camera")}</div><div><div class="t1">Foto del plato</div><div class="t2">La IA identifica y calcula todo</div></div></button>
+    <button id="opPhoto"><div class="badgeic" style="background:var(--red);color:#fff">${ic("camera")}</div><div><div class="t1">Foto del plato</div><div class="t2">${ANDROID?"Abre la cámara directo":"La IA identifica y calcula todo"}</div></div></button>
+    ${ANDROID?`<button id="opGallery"><div class="badgeic" style="background:var(--orange);color:#fff">${ic("image")}</div><div><div class="t1">Foto de la galería</div><div class="t2">Una foto que ya tomaste</div></div></button>`:""}
     <button id="opText"><div class="badgeic" style="background:var(--purple);color:#fff">${ic("text")}</div><div><div class="t1">Describir lo que comí</div><div class="t2">Ej. “3 tacos al pastor y un agua”</div></div></button>
     <button id="opManual"><div class="badgeic" style="background:#636366;color:#fff">${ic("pencil")}</div><div><div class="t1">Capturar a mano</div><div class="t2">Escribe calorías y macros</div></div></button>
   </div>
   <button class="btn gray" style="margin-top:12px" id="opCancel">Cancelar</button>`);
-  $("#opPhoto").onclick=()=>{closeSheet();startScan()};
+  $("#opPhoto").onclick=()=>{closeSheet();startScan(ANDROID?"cam":"")};
+  const og=$("#opGallery");if(og)og.onclick=()=>{closeSheet();startScan("gal")};
   $("#opText").onclick=openDescribe;
   $("#opManual").onclick=()=>{openReview({});R.items=[blankItem()];renderReview()};
   $("#opCancel").onclick=closeSheet;
 }
 function blankItem(name){return{nombre:name||"",porcion:"",gramos:0,kcal:"",p:"",c:"",f:""}}
-function startScan(){if(!S.apiKey){openKeySheet(true);return}$("#file").value="";$("#file").click()}
+/* On Android "cam" opens the camera directly (the system camera app, so no permission prompt) and "gal" the photo picker.
+   On iPhone the file input already offers both. */
+function startScan(src){if(!S.apiKey){openKeySheet(true);return}const f=$("#file");f.value="";
+  if(src==="cam")f.setAttribute("capture","environment");else f.removeAttribute("capture");f.click()}
 function openDescribe(){
   openSheet(`<textarea class="field" id="tDesc" placeholder="Ej. 3 tacos de pastor con piña y un agua de horchata mediana"></textarea>
   <div class="foot" style="padding:8px 4px 0">Entre más detalle (cantidades, tamaño, cómo se preparó), mejor el cálculo.</div>`,
@@ -1149,13 +1401,13 @@ function saveReview(){
   const e={id:R.id,ts:R.ts,meal:R.meal,name:(R.name||"").trim()||items[0].nombre,items,mult:R.mult,thumb:R.thumb||"",conf:R.conf||""};
   const ix=S.day.entries.findIndex(x=>x.id===e.id);
   if(ix>=0)S.day.entries[ix]=e;else S.day.entries.push(e);
-  const wasEdit=R.editing;closeSheet();if(S.tab!=="hoy")S.tab="hoy";saveDay();toast(wasEdit?"Cambios guardados":"Comida registrada");
+  const wasEdit=R.editing;closeSheet();if(S.tab!=="hoy")S.tab="hoy";saveDay();hap("ok");toast(wasEdit?"Cambios guardados":"Comida registrada");
 }
 
 /* ---------- Gemini key ---------- */
 function openKeySheet(firstRun){
   openSheet(`<h3 style="margin-top:2px">${firstRun?"Activa el escáner con IA":"Escáner con IA"}</h3>
-  <div class="muted" style="margin-bottom:12px">Usa Gemini de Google, gratis. La clave se guarda solo en este iPhone.</div>
+  <div class="muted" style="margin-bottom:12px">Usa Gemini de Google, gratis. La clave se guarda solo en este ${TXT.dev}.</div>
   <ol class="steps"><li>Abre <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con tu cuenta de Google.</li><li>Toca <b>Create API key</b> y cópiala.</li><li>Pégala aquí y toca <b>Probar</b>.</li></ol>
   <input class="field keybox" id="kKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…" value="${esc(S.apiKey)}">
   <button class="btn blue" style="margin-top:10px" id="kTest">Probar</button>
@@ -1177,7 +1429,7 @@ const openSettings=openKeySheet;
 /* ---------- activity sheets ---------- */
 function openActiveManual(){
   const cur=S.day.burn?num(S.day.burn.active):"";
-  openSheet(`<div class="muted" style="margin:4px 2px 12px">Escribe las calorías activas del día (el anillo de Moverse en la app Fitness). Si tu Apple Watch se sincroniza, este número se reemplaza.</div>
+  openSheet(`<div class="muted" style="margin:4px 2px 12px">Escribe las calorías activas del día (${ANDROID?"las que marca tu reloj o Samsung Health / Fitbit":"el anillo de Moverse en la app Fitness"}). Si tu ${TXT.watch} se sincroniza, este número se reemplaza.</div>
   <input class="field num" inputmode="numeric" id="mA" value="${cur}" placeholder="Ej. 450">`,
   {title:"Calorías activas",right:"Guardar",onRight:()=>{const v=num($("#mA").value);S.day.burn=v?{active:v,source:"manual",at:Date.now()}:null;closeSheet();saveDay();toast("Calorías activas guardadas")}});
   setTimeout(()=>{const t=$("#mA");if(t)t.focus()},300);
@@ -1186,7 +1438,7 @@ function openWorkout(w){
   const isNew=!w;
   w=w||{id:uid(),ts:Date.now(),type:"caminar",name:"",min:"",kcal:"",source:"manual"};
   const fromWatch=w.source==="salud";
-  openSheet(`${fromWatch?`<div class="note">Viene de tu Apple Watch. Sus calorías ya están dentro de las activas del día, por eso no se suman dos veces.</div>`:""}
+  openSheet(`${fromWatch?`<div class="note">Viene de tu ${TXT.watch}. Sus calorías ya están dentro de las activas del día, por eso no se suman dos veces.</div>`:""}
   <div class="sec" style="margin-top:4px">Tipo</div>
   <div class="types" id="wT">${WTYPES.map(t=>`<button class="${w.type===t[0]?"on":""}" data-t="${t[0]}">${ic(t[0])}${t[1]}</button>`).join("")}</div>
   <div class="sec">Detalles</div>
@@ -1214,9 +1466,14 @@ function openWorkout(w){
 
 async function exportBackup(){
   const all=await DB.all();
-  const data={app:"macros",version:2,exported:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights,days:{}};
-  Object.keys(all).forEach(k=>{if(k.startsWith("d-"))data.days[k]=all[k]});
+  const data={...fullPayload(all),exported:new Date().toISOString()};
   const name="masterfit-respaldo-"+keyOf(new Date()).slice(2)+".json";
+  if(ANDROID&&FILES){
+    // Android app: the system "save as" screen (Drive, Downloads…), then the copy is left alone
+    try{const f=await FILES.crear({nombre:name});await FILES.escribir({uri:f.uri,texto:JSON.stringify(data)});FILES.soltar({uri:f.uri}).catch(()=>{});hap("ok");toast(`Respaldo guardado en ${f.lugar}`)}
+    catch(e){if(!(e&&e.code==="CANCEL"))toast("No se pudo guardar el respaldo")}
+    return;
+  }
   const file=new File([JSON.stringify(data)],name,{type:"application/json"});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Respaldo de MasterFit"});return}}catch(e){if(e.name==="AbortError")return}
   const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
@@ -1226,13 +1483,8 @@ $("#importFile").onchange=async e=>{
   try{
     const data=JSON.parse(await f.text());
     if(!data||data.app!=="macros"||!data.days)throw 0;
-    let n=0;
-    for(const [k,v] of Object.entries(data.days)){
-      if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v)continue;
-      await DB.set(k,mergeDay(await DB.get(k),v));markDirty(k);n++;
-    }
-    if(data.goals){S.goals={...DEFAULT_GOALS,...data.goals};await saveSettings();markSettingsDirty()}
-    S.week={};closeSheet();await loadDay();toast(`Respaldo importado (${n} días)`);
+    const n=await applyBackupData(data);
+    closeSheet();render();toast(`Respaldo importado (${n} días)`);
   }catch(err){toast("Ese archivo no es un respaldo de MasterFit")}
 };
 
@@ -1322,6 +1574,7 @@ let syncing=null,lastSyncTry=0;
 /* Downloads whatever the shortcut uploaded. Returns {files, changed} so the button can explain the result.
    A sync already in progress is shared instead of skipped. */
 function syncHealth(force){
+  if(ANDROID)return syncHC(force);
   if(!ghReady()||!navigator.onLine)return Promise.resolve({files:0,changed:0,skipped:true});
   if(syncing)return syncing;
   if(!force&&Date.now()-lastSyncTry<20000)return Promise.resolve({files:0,changed:0,skipped:true});
@@ -1396,6 +1649,7 @@ function bindCopy(root){root.querySelectorAll("[data-copy]").forEach(b=>b.onclic
   b.innerHTML=ok?ic("copy")+"Copiado":"No se pudo copiar";if(!ok)toast("Tu iPhone no permitió copiar. Mantén presionado y copia a mano.");
   setTimeout(()=>{b.innerHTML=t},1400)})}
 function openHealthSetup(){
+  if(ANDROID)return openHCSetup();
   const g=S.gh||{};const owner=g.owner||"",repo=g.repo||"macro-datos",tok=g.token||"";
   const ready=ghReady();
   const repoUrl="https://github.com/new?name=macro-datos&visibility=private&description="+encodeURIComponent("Datos de Apple Salud para la app MasterFit");
@@ -1528,6 +1782,7 @@ function renderOnb(){
     body=`<div class="hero-big">${ic("rings")}</div><h3 style="text-align:center">Bienvenido a MasterFit</h3>
     <div class="muted" style="text-align:center;margin-bottom:18px">Te haré unas preguntas rápidas para calcular tus calorías y macros según tu cuerpo y lo que quieres lograr. Puedes cambiarlo cuando quieras.</div>
     <div class="sec">¿Cómo te llamas?</div><input class="field" id="oName" placeholder="Tu nombre (opcional)" value="${esc(O.name)}" autocomplete="off" autocorrect="off" enterkeyhint="next">`;
+    if(ANDROID&&!O.edit)body+=`<button class="link" id="oRestore" style="display:block;margin:22px auto 0;font-size:15px">¿Ya usabas MasterFit? Recupera tu respaldo</button>`;
     right="Empezar";
   }else if(st===1){
     title="Sobre ti";body=`<h3>Sexo</h3><div class="muted" style="margin-bottom:12px">Se usa en la fórmula de gasto de energía en reposo.</div>${optList("oSex",[["m","Mujer",""],["h","Hombre",""]],O.sex)}`;
@@ -1563,6 +1818,9 @@ function renderOnb(){
       if(atStart){if(O.edit)closeSheet();return}
       O.step--;renderOnb()},onRight:onbNext});
   const nm=document.getElementById("oName");if(nm)nm.oninput=e=>{O.name=e.target.value};
+  const orr=document.getElementById("oRestore");if(orr)orr.onclick=async()=>{
+    try{const r=await restoreFromPicker();if(r){if(S.profile&&S.profile.done)afterRestore(r);else toast(`Restaurados ${r.n} días. Termina tu perfil para seguir`)}}
+    catch(e){toast("Ese archivo no es un respaldo de MasterFit")}};
   bindOpts("oSex",v=>{O.sex=v});
   bindOpts("oAct",v=>{O.activity=v;setTimeout(onbNext,180)});
   bindOpts("oGoal",v=>{O.goal=v;if(!RATES[v]){setTimeout(onbNext,180)}else{if(!(RATES[v].find(r=>r[0]===O.rate)))O.rate="medio";renderOnb()}});
@@ -1693,7 +1951,7 @@ const monthOf=k=>k.slice(2,9);
 function markDirty(dayKey){const m=monthOf(dayKey);if(!cloud.dirty.includes(m))cloud.dirty.push(m);saveCloudState();scheduleBackup()}
 function markSettingsDirty(){cloud.settingsDirty=true;saveCloudState();scheduleBackup()}
 let backupTimer=null,backingUp=null;
-function scheduleBackup(delay){if(!ghReady()||cloud.auto===false)return;clearTimeout(backupTimer);backupTimer=setTimeout(()=>backupNow(false),delay??12000)}
+function scheduleBackup(delay){if(!cloudReady()||cloud.auto===false)return;clearTimeout(backupTimer);backupTimer=setTimeout(()=>backupNow(false),delay??12000)}
 async function ghSha(path){
   try{const j=await (await gh(`/repos/${S.gh.owner}/${S.gh.repo}/contents/${path}`)).json();return j.sha||null}
   catch(e){if(e.status===404)return null;throw e}
@@ -1709,6 +1967,7 @@ async function ghPut(path,text){
 }
 function settingsPayload(){return{app:"macros",tipo:"ajustes",guardado:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights||[],addBurn:S.addBurn,weight:S.weight}}
 async function backupNow(full){
+  if(ANDROID)return driveBackup();
   if(!ghReady())return{ok:false,reason:"nogh"};
   if(backingUp)return backingUp;
   clearTimeout(backupTimer);
@@ -1761,12 +2020,7 @@ async function restoreFromCloud(){
     if(data.tipo==="mes"&&data.days){
       for(const [k,v] of Object.entries(data.days)){if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v)continue;await DB.set(k,mergeDay(await DB.get(k),v));days++}
     }else if(data.tipo==="ajustes"){
-      if(data.goals)S.goals={...DEFAULT_GOALS,...data.goals};
-      if(data.profile&&(!S.profile||!S.profile.done))S.profile=data.profile;
-      if(Array.isArray(data.weights)){const m={};[...(data.weights||[]),...(S.weights||[])].forEach(w=>{m[w.d]=w});S.weights=Object.values(m).sort((a,b)=>a.d.localeCompare(b.d))}
-      if(typeof data.addBurn==="boolean")S.addBurn=data.addBurn;
-      if(data.weight&&!S.weight)S.weight=data.weight;
-      settings=true;
+      applySettingsData(data);settings=true;
     }
   }
   if(settings)await saveSettings();
@@ -1774,9 +2028,30 @@ async function restoreFromCloud(){
   S.week={};await loadDay();
   return{files:files.length,days,settings};
 }
+/* goals, profile, weights and options from a backup; weights are merged and this phone's own wins */
+function applySettingsData(data){
+  if(data.goals)S.goals={...DEFAULT_GOALS,...data.goals};
+  if(data.profile&&(!S.profile||!S.profile.done))S.profile=data.profile;
+  if(Array.isArray(data.weights)){const m={};[...(data.weights||[]),...(S.weights||[])].forEach(w=>{m[w.d]=w});S.weights=Object.values(m).sort((a,b)=>a.d.localeCompare(b.d))}
+  if(typeof data.addBurn==="boolean")S.addBurn=data.addBurn;
+  if(data.weight&&!S.weight)S.weight=data.weight;
+}
+/* any MasterFit backup (full file, export or a month from GitHub): days are merged, nothing local is lost */
+async function applyBackupData(data){
+  if(!data||data.app!=="macros")throw new Error("formato");
+  let n=0;
+  if(data.days)for(const [k,v] of Object.entries(data.days)){
+    if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v)continue;
+    await DB.set(k,mergeDay(await DB.get(k),v));markDirty(k);n++;
+  }
+  if(data.goals||data.profile||data.weights)applySettingsData(data);
+  await saveSettings();markSettingsDirty();
+  S.week={};await loadDay();
+  return n;
+}
 /* On a new or wiped phone: if there are no local records but the cloud has some, offer to bring them back. */
 async function checkRestoreOffer(force){
-  if(!ghReady())return;
+  if(ANDROID||!ghReady())return;
   try{
     const all=await DB.all();if(Object.keys(all).some(k=>k.startsWith("d-")))return;
     const files=await listCloud();if(!files.length)return;
@@ -1791,7 +2066,7 @@ async function checkRestoreOffer(force){
   }catch(e){}
 }
 function cloudStatusText(){
-  if(!ghReady())return "Sin conectar";
+  if(!cloudReady())return "Sin conectar";
   if(cloud.error)return cloud.error;
   if(backingUp)return "Respaldando…";
   if(cloud.dirty.length||cloud.settingsDirty)return cloud.auto===false?"Hay cambios sin respaldar":"Cambios pendientes, se respaldan en segundos";
@@ -1799,6 +2074,7 @@ function cloudStatusText(){
 }
 function refreshCloudStatus(){["cloudT2","cloudRowT2"].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=cloudStatusText()})}
 function openCloudSheet(){
+  if(ANDROID)return openDriveSheet();
   if(!ghReady()){
     openSheet(`<div class="hero-big" style="color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,transparent)">${ic("up")}</div>
     <h3 style="text-align:center">Respaldo en la nube</h3>

@@ -11,7 +11,7 @@ const monthOf=k=>k.slice(2,9);
 function markDirty(dayKey){const m=monthOf(dayKey);if(!cloud.dirty.includes(m))cloud.dirty.push(m);saveCloudState();scheduleBackup()}
 function markSettingsDirty(){cloud.settingsDirty=true;saveCloudState();scheduleBackup()}
 let backupTimer=null,backingUp=null;
-function scheduleBackup(delay){if(!ghReady()||cloud.auto===false)return;clearTimeout(backupTimer);backupTimer=setTimeout(()=>backupNow(false),delay??12000)}
+function scheduleBackup(delay){if(!cloudReady()||cloud.auto===false)return;clearTimeout(backupTimer);backupTimer=setTimeout(()=>backupNow(false),delay??12000)}
 async function ghSha(path){
   try{const j=await (await gh(`/repos/${S.gh.owner}/${S.gh.repo}/contents/${path}`)).json();return j.sha||null}
   catch(e){if(e.status===404)return null;throw e}
@@ -27,6 +27,7 @@ async function ghPut(path,text){
 }
 function settingsPayload(){return{app:"macros",tipo:"ajustes",guardado:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights||[],addBurn:S.addBurn,weight:S.weight}}
 async function backupNow(full){
+  if(ANDROID)return driveBackup();
   if(!ghReady())return{ok:false,reason:"nogh"};
   if(backingUp)return backingUp;
   clearTimeout(backupTimer);
@@ -79,12 +80,7 @@ async function restoreFromCloud(){
     if(data.tipo==="mes"&&data.days){
       for(const [k,v] of Object.entries(data.days)){if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v)continue;await DB.set(k,mergeDay(await DB.get(k),v));days++}
     }else if(data.tipo==="ajustes"){
-      if(data.goals)S.goals={...DEFAULT_GOALS,...data.goals};
-      if(data.profile&&(!S.profile||!S.profile.done))S.profile=data.profile;
-      if(Array.isArray(data.weights)){const m={};[...(data.weights||[]),...(S.weights||[])].forEach(w=>{m[w.d]=w});S.weights=Object.values(m).sort((a,b)=>a.d.localeCompare(b.d))}
-      if(typeof data.addBurn==="boolean")S.addBurn=data.addBurn;
-      if(data.weight&&!S.weight)S.weight=data.weight;
-      settings=true;
+      applySettingsData(data);settings=true;
     }
   }
   if(settings)await saveSettings();
@@ -92,9 +88,30 @@ async function restoreFromCloud(){
   S.week={};await loadDay();
   return{files:files.length,days,settings};
 }
+/* goals, profile, weights and options from a backup; weights are merged and this phone's own wins */
+function applySettingsData(data){
+  if(data.goals)S.goals={...DEFAULT_GOALS,...data.goals};
+  if(data.profile&&(!S.profile||!S.profile.done))S.profile=data.profile;
+  if(Array.isArray(data.weights)){const m={};[...(data.weights||[]),...(S.weights||[])].forEach(w=>{m[w.d]=w});S.weights=Object.values(m).sort((a,b)=>a.d.localeCompare(b.d))}
+  if(typeof data.addBurn==="boolean")S.addBurn=data.addBurn;
+  if(data.weight&&!S.weight)S.weight=data.weight;
+}
+/* any MasterFit backup (full file, export or a month from GitHub): days are merged, nothing local is lost */
+async function applyBackupData(data){
+  if(!data||data.app!=="macros")throw new Error("formato");
+  let n=0;
+  if(data.days)for(const [k,v] of Object.entries(data.days)){
+    if(!/^d-\d{4}-\d{2}-\d{2}$/.test(k)||!v)continue;
+    await DB.set(k,mergeDay(await DB.get(k),v));markDirty(k);n++;
+  }
+  if(data.goals||data.profile||data.weights)applySettingsData(data);
+  await saveSettings();markSettingsDirty();
+  S.week={};await loadDay();
+  return n;
+}
 /* On a new or wiped phone: if there are no local records but the cloud has some, offer to bring them back. */
 async function checkRestoreOffer(force){
-  if(!ghReady())return;
+  if(ANDROID||!ghReady())return;
   try{
     const all=await DB.all();if(Object.keys(all).some(k=>k.startsWith("d-")))return;
     const files=await listCloud();if(!files.length)return;
@@ -109,7 +126,7 @@ async function checkRestoreOffer(force){
   }catch(e){}
 }
 function cloudStatusText(){
-  if(!ghReady())return "Sin conectar";
+  if(!cloudReady())return "Sin conectar";
   if(cloud.error)return cloud.error;
   if(backingUp)return "Respaldando…";
   if(cloud.dirty.length||cloud.settingsDirty)return cloud.auto===false?"Hay cambios sin respaldar":"Cambios pendientes, se respaldan en segundos";
@@ -117,6 +134,7 @@ function cloudStatusText(){
 }
 function refreshCloudStatus(){["cloudT2","cloudRowT2"].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=cloudStatusText()})}
 function openCloudSheet(){
+  if(ANDROID)return openDriveSheet();
   if(!ghReady()){
     openSheet(`<div class="hero-big" style="color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,transparent)">${ic("up")}</div>
     <h3 style="text-align:center">Respaldo en la nube</h3>

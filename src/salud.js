@@ -80,6 +80,7 @@ let syncing=null,lastSyncTry=0;
 /* Downloads whatever the shortcut uploaded. Returns {files, changed} so the button can explain the result.
    A sync already in progress is shared instead of skipped. */
 function syncHealth(force){
+  if(ANDROID)return syncHC(force);
   if(!ghReady()||!navigator.onLine)return Promise.resolve({files:0,changed:0,skipped:true});
   if(syncing)return syncing;
   if(!force&&Date.now()-lastSyncTry<20000)return Promise.resolve({files:0,changed:0,skipped:true});
