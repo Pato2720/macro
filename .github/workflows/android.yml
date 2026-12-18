@@ -77,6 +77,15 @@ jobs:
           else cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/out/MasterFit-prueba-$MF_VERSION_NAME.apk"; fi
           ls -la "$RUNNER_TEMP/out"
 
+      - name: Check the APK
+        run: |
+          APK=$(ls "$RUNNER_TEMP"/out/*.apk)
+          AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          "$AAPT" dump badging "$APK" | grep -E "^package|uses-permission|launchable-activity|sdkVersion"
+          unzip -l "$APK" | grep -E "assets/(public/index.html|public/capacitor.js|capacitor.plugins.json)"
+          unzip -p "$APK" assets/capacitor.plugins.json
+          unzip -p "$APK" assets/public/index.html | grep -c 'window.MF_VERSION'
+
       - uses: actions/upload-artifact@v4
         with:
           name: MasterFit-${{ env.MF_VERSION_NAME }}
