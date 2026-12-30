@@ -348,18 +348,22 @@ function lockPage(on){
 }
 $("#scrim").onclick=()=>{if(!sheetLocked)closeSheet()};
 
-/* Keyboard: the open sheet sits right on top of it and shrinks to the space left, so what you type stays visible.
-   visualViewport says how much of the screen the keyboard covers (iOS also scrolls the page, hence offsetTop). */
+/* Keyboard: nothing moves unless the keyboard would cover the field you are typing in.
+   Only then the open sheet rises, just enough to show that field (never more than the keyboard's height).
+   visualViewport says what part of the screen is still visible (iOS may also pan the page, hence offsetTop). */
 (function keyboardFollow(){
   const vv=window.visualViewport;if(!vv)return;
-  const sh=$("#sheet");let last=-1;
+  const sh=$("#sheet");let shift=0;
+  const set=v=>{if(v===shift)return;shift=v;document.documentElement.style.setProperty("--kb",v+"px");sh.classList.toggle("kb",v>0)};
   const apply=()=>{
-    const kb=Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop));
-    const k=kb>60?kb:0; // ignore toolbar wobble
-    if(k===last)return;last=k;
-    document.documentElement.style.setProperty("--kb",k+"px");
-    sh.classList.toggle("kb",k>0);
-    if(k>0){const a=document.activeElement;if(a&&sh.contains(a))setTimeout(()=>a.scrollIntoView({block:"nearest",behavior:REDUCE?"auto":"smooth"}),260)}
+    const kb=Math.round(window.innerHeight-vv.height-vv.offsetTop);
+    const a=document.activeElement;
+    if(kb<=60||!a||!sh.contains(a)||!/^(INPUT|TEXTAREA)$/.test(a.tagName)){set(0);return}
+    const r=a.getBoundingClientRect();
+    const natural=r.bottom+shift;                 // where the field would be with the sheet in its normal place
+    const visibleBottom=vv.offsetTop+vv.height;
+    const need=Math.ceil(natural+16-visibleBottom);
+    set(need>0?Math.min(kb,need):0);
   };
   vv.addEventListener("resize",apply);vv.addEventListener("scroll",apply);
   document.addEventListener("focusin",e=>{if(sh.contains(e.target))setTimeout(apply,60)});
