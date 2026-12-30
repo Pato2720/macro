@@ -49,8 +49,10 @@ main{max-width:600px;margin:0 auto;padding:0 var(--pad)}
 .weekhead .wr{font-size:13px;font-weight:600;color:var(--sec)}
 .wtoday{font-size:13px;font-weight:600;color:var(--red);background:color-mix(in srgb,var(--red) 16%,transparent);border-radius:12px;padding:4px 12px;animation:sheetIn .25s ease both}
 .wtoday:active{transform:scale(.94)}
-.week{display:grid;grid-template-columns:22px minmax(0,1fr) 22px;align-items:center;gap:2px;margin:2px 0 6px;touch-action:pan-y;overflow:hidden}
-.wdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;will-change:transform}
+.week{display:grid;grid-template-columns:22px minmax(0,1fr) 22px;align-items:center;gap:2px;margin:2px 0 6px;touch-action:pan-y}
+.wview{overflow:hidden;min-width:0}
+.wtrack{display:flex;width:300%;transform:translateX(-33.3333%);will-change:transform}
+.wdays{width:33.3333%;flex:none;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 .week .nav{height:76px;display:grid;place-items:center;color:var(--sec)}
 .week .nav:disabled{opacity:.25}
 .wd{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;border-radius:14px}
@@ -465,8 +467,8 @@ html.web::after{content:"";position:fixed;inset:0;border-radius:var(--corner);bo
 
 /* floating yellow bar above the tab bar for a record left open or still processing */
 .draftbar{position:fixed;left:12px;right:12px;bottom:calc(var(--tabh) + var(--tabsafe) + 10px);z-index:6;max-width:600px;margin:0 auto;
-  display:flex;align-items:center;gap:6px;padding:4px 6px 4px 4px;border-radius:16px;
-  background:color-mix(in srgb,var(--yellow) 18%,#1c1c1e);box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 0 0 1px color-mix(in srgb,var(--yellow) 35%,transparent);
+  display:flex;align-items:center;gap:8px;padding:4px 6px 4px 4px;border-radius:14px;
+  background:color-mix(in srgb,var(--yellow) 14%,var(--card2));
   transform:translateY(16px);opacity:0;pointer-events:none;transition:transform .3s cubic-bezier(.2,.85,.25,1),opacity .25s}
 .draftbar.on{transform:none;opacity:1;pointer-events:auto}
 .draftbar .db-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px;text-align:left;color:var(--text)}
