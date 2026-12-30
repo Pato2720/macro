@@ -823,9 +823,13 @@ async function checkUpdate(force){
   if(!ANDROID)return false;
   if(!force&&S.upd&&Date.now()-(S.upd.checked||0)<6*3600e3){if(S.upd.v&&isNewer(S.upd.v))announceUpdate();return !!(S.upd.v&&isNewer(S.upd.v))}
   try{
-    const r=await fetch("https://api.github.com/repos/Pato2720/macro/releases?per_page=20",{cache:"no-store"});
+    const r=await fetch("https://api.github.com/repos/Pato2720/macro/releases?per_page=50",{cache:"no-store"});
     if(!r.ok)return false;
-    const rel=(await r.json()).find(x=>/^android-v/.test(x.tag_name)&&!x.draft&&!x.prerelease);if(!rel)return false;
+    // GitHub does not list releases newest first, so take the highest version number
+    const cmp=(a,b)=>{const x=vnum(a),y=vnum(b);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0};
+    const rel=(await r.json()).filter(x=>/^android-v/.test(x.tag_name)&&!x.draft&&!x.prerelease)
+      .sort((a,b)=>cmp(b.tag_name.replace(/^android-v/,""),a.tag_name.replace(/^android-v/,"")))[0];
+    if(!rel)return false;
     const a=(rel.assets||[]).find(x=>/\.apk$/i.test(x.name));
     S.upd={checked:Date.now(),v:rel.tag_name.replace(/^android-v/,""),url:a?a.browser_download_url:rel.html_url};saveSettings();
     if(isNewer(S.upd.v)){announceUpdate();return true}
