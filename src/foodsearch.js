@@ -41,7 +41,7 @@ async function openFoodSearch(){
   openSheet(`<div class="searchbox">${ic("search")}<input class="field" id="fsQ" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Ej. tortilla, taco de pastor" value="${esc(fsState.q)}"></div>
   <div id="fsList"></div>
   <div class="foot" style="padding:14px 4px 0">Valores de USDA FoodData Central (vía TempoLife, CC-BY-4.0). Los platillos se calculan con recetas típicas.</div>`,
-  {title:"Buscar alimento",left:"Cerrar",right:""});
+  {title:"Buscar alimento",left:"Cerrar",right:"",full:true});
   const q=$("#fsQ");
   const draw=()=>{
     const list=$("#fsList");if(!list)return;

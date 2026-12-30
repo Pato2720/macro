@@ -295,12 +295,14 @@ function openSheet(html,nav){
   // a sheet only takes the height its content needs; when one menu replaces another, the height glides to the new size
   const sh=$("#sheet"),wasOpen=sheetIsOpen&&sh.classList.contains("on");
   const h0=wasOpen?sh.getBoundingClientRect().height:0;
-  sh.classList.remove("tall");
+  sh.classList.remove("tall");sh.classList.toggle("full",!!(nav&&nav.full));
   $("#sheetBody").innerHTML=head+html;
   if(wasOpen&&!REDUCE){
     sh.style.height="";const h1=sh.getBoundingClientRect().height;
     if(Math.abs(h1-h0)>2){
-      sh.style.transition="height .32s cubic-bezier(.2,.85,.25,1)";sh.style.height=h0+"px";sh.offsetHeight;sh.style.height=h1+"px";
+      // start from the old height with no transition, then turn it on and go to the new one
+      sh.style.transition="none";sh.style.height=h0+"px";sh.offsetHeight;
+      sh.style.transition="height .32s cubic-bezier(.2,.85,.25,1)";sh.style.height=h1+"px";
       clearTimeout(sh._ht);sh._ht=setTimeout(()=>{sh.style.height="";sh.style.transition=""},360);
     }
   }
