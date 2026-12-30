@@ -80,15 +80,24 @@ function dayLabel(d,long){
   if(keyOf(d)===keyOf(addDays(new Date(),-1)))return "Ayer";
   return d.toLocaleDateString("es-MX",long?{weekday:"long",day:"numeric",month:"long"}:{weekday:"short",day:"numeric",month:"short"});
 }
+function lightenHex(hex,amt){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex).trim());if(!m)return hex;const n=parseInt(m[1],16);
+  const ch=[n>>16,(n>>8)&255,n&255].map(v=>Math.round(v+(255-v)*amt));return "#"+ch.map(v=>v.toString(16).padStart(2,"0")).join("")}
 function ringArc(cx,r,frac,color,w,key){
   const C=2*Math.PI*r,f=Math.max(0,frac);
   const track=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-opacity=".22" stroke-width="${w}"/>`;
   // arcs start empty and are filled by animateIn(), from the value they showed last time
-  const arc=(len,k,extra)=>`<circle data-arc="${k}" data-to="${len} ${C}" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" style="stroke-dasharray:${len<=0.01?0:len} ${C}" transform="rotate(-90 ${cx} ${cx})" ${extra||""}/>`;
+  const arc=(len,k,col)=>`<circle data-arc="${k}" data-to="${len} ${C}" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${col||color}" stroke-width="${w}" stroke-linecap="round" style="stroke-dasharray:${len<=0.01?0:len} ${C}" transform="rotate(-90 ${cx} ${cx})"/>`;
   // an empty ring shows only its track: a zero-length round-capped arc would leave a dot
   if(f<=0.001){delete prevArc[key];delete prevArc[key+"o"];return track}
   let out=track+arc(C*Math.min(f,1),key);
-  if(f>1){const o=Math.min(f-1,1);out+=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C*o} ${C}" transform="rotate(${-90+360*o-2} ${cx} ${cx})" style="filter:blur(2px)"/>`+arc(C*o,key+"o")}
+  if(f>1){
+    // over the goal: a second lap in a lighter shade, so you can see how much extra it is,
+    // with a soft shadow only just past its tip (like Apple Fitness)
+    const o=Math.min(f-1,1),len=C*o,deg=360*o;
+    const tip=Math.min(len,w*1.4),tipDeg=tip/C*360,off=(w*0.45)/C*360;
+    out+=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="${w*0.9}" stroke-linecap="round" stroke-dasharray="${tip} ${C}" transform="rotate(${-90+deg-tipDeg+off} ${cx} ${cx})" style="filter:blur(${Math.max(1,w*0.12)}px)"/>`;
+    out+=arc(len,key+"o",lightenHex(color,.38));
+  }else delete prevArc[key+"o"];
   return out;
 }
 function ringsSVG(size,rings,key){

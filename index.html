@@ -61,13 +61,21 @@ main{max-width:600px;margin:0 auto;padding:0 var(--pad)}
 .ghost-icon .ic{width:19px;height:19px}
 
 /* week strip */
-.week{display:grid;grid-template-columns:22px repeat(7,minmax(0,1fr)) 22px;align-items:center;gap:2px;margin:2px 0 6px}
-.week .nav{height:60px;display:grid;place-items:center;color:var(--sec)}
+.weekhead{display:flex;align-items:center;justify-content:space-between;margin:0 2px 2px;min-height:26px}
+.weekhead .wr{font-size:13px;font-weight:600;color:var(--sec)}
+.wtoday{font-size:13px;font-weight:600;color:var(--red);background:color-mix(in srgb,var(--red) 16%,transparent);border-radius:12px;padding:4px 12px;animation:sheetIn .25s ease both}
+.wtoday:active{transform:scale(.94)}
+.week{display:grid;grid-template-columns:22px minmax(0,1fr) 22px;align-items:center;gap:2px;margin:2px 0 6px;touch-action:pan-y;overflow:hidden}
+.wdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;will-change:transform}
+.week .nav{height:76px;display:grid;place-items:center;color:var(--sec)}
 .week .nav:disabled{opacity:.25}
-.wd{display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0}
-.wd .l{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--sec)}
+.wd{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;border-radius:14px}
+.wd .dl{font-size:11px;font-weight:600;color:var(--ter,#8e8e93);letter-spacing:.02em}
+.wd .l{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;margin-bottom:3px}
 .wd.today .l{color:var(--red)}
+.wd.today .dl{color:var(--red)}
 .wd.sel .l{background:var(--text);color:#000}
+.wd.sel.today .l{background:var(--red);color:#fff}
 .wd.future{opacity:.3;pointer-events:none}
 .wd svg{width:clamp(28px,8.6vw,36px);height:auto}
 
@@ -574,15 +582,24 @@ function dayLabel(d,long){
   if(keyOf(d)===keyOf(addDays(new Date(),-1)))return "Ayer";
   return d.toLocaleDateString("es-MX",long?{weekday:"long",day:"numeric",month:"long"}:{weekday:"short",day:"numeric",month:"short"});
 }
+function lightenHex(hex,amt){const m=/^#?([0-9a-f]{6})$/i.exec(String(hex).trim());if(!m)return hex;const n=parseInt(m[1],16);
+  const ch=[n>>16,(n>>8)&255,n&255].map(v=>Math.round(v+(255-v)*amt));return "#"+ch.map(v=>v.toString(16).padStart(2,"0")).join("")}
 function ringArc(cx,r,frac,color,w,key){
   const C=2*Math.PI*r,f=Math.max(0,frac);
   const track=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-opacity=".22" stroke-width="${w}"/>`;
   // arcs start empty and are filled by animateIn(), from the value they showed last time
-  const arc=(len,k,extra)=>`<circle data-arc="${k}" data-to="${len} ${C}" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" style="stroke-dasharray:${len<=0.01?0:len} ${C}" transform="rotate(-90 ${cx} ${cx})" ${extra||""}/>`;
+  const arc=(len,k,col)=>`<circle data-arc="${k}" data-to="${len} ${C}" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${col||color}" stroke-width="${w}" stroke-linecap="round" style="stroke-dasharray:${len<=0.01?0:len} ${C}" transform="rotate(-90 ${cx} ${cx})"/>`;
   // an empty ring shows only its track: a zero-length round-capped arc would leave a dot
   if(f<=0.001){delete prevArc[key];delete prevArc[key+"o"];return track}
   let out=track+arc(C*Math.min(f,1),key);
-  if(f>1){const o=Math.min(f-1,1);out+=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C*o} ${C}" transform="rotate(${-90+360*o-2} ${cx} ${cx})" style="filter:blur(2px)"/>`+arc(C*o,key+"o")}
+  if(f>1){
+    // over the goal: a second lap in a lighter shade, so you can see how much extra it is,
+    // with a soft shadow only just past its tip (like Apple Fitness)
+    const o=Math.min(f-1,1),len=C*o,deg=360*o;
+    const tip=Math.min(len,w*1.4),tipDeg=tip/C*360,off=(w*0.45)/C*360;
+    out+=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="${w*0.9}" stroke-linecap="round" stroke-dasharray="${tip} ${C}" transform="rotate(${-90+deg-tipDeg+off} ${cx} ${cx})" style="filter:blur(${Math.max(1,w*0.12)}px)"/>`;
+    out+=arc(len,key+"o",lightenHex(color,.38));
+  }else delete prevArc[key+"o"];
   return out;
 }
 function ringsSVG(size,rings,key){
@@ -1005,13 +1022,16 @@ function refreshStatus(){
 
 function weekStrip(){
   const days=weekOf(S.date),today=startOfDay(new Date());
-  const canNext=days[6]<today;
-  return `<div class="week"><button class="nav" id="wPrev" aria-label="Semana anterior">${ic("chevL")}</button>
+  const canNext=days[6]<today,thisWeek=keyOf(weekOf(today)[0])===keyOf(days[0]);
+  const fd=d=>d.toLocaleDateString("es-MX",{day:"numeric",month:"short"}).replace(".","");
+  const range=days[0].getMonth()===days[6].getMonth()?`${days[0].getDate()} – ${fd(days[6])}`:`${fd(days[0])} – ${fd(days[6])}`;
+  return `<div class="weekhead"><span class="wr">${thisWeek?"Esta semana":esc(range)}</span>${thisWeek?"":`<button class="wtoday" id="wToday">Hoy</button>`}</div>
+  <div class="week" id="weekStrip"><button class="nav" id="wPrev" aria-label="Semana anterior">${ic("chevL")}</button><div class="wdays" id="wDays">
   ${days.map(d=>{const k=keyOf(d),day=S.week[k],fut=d>today;const t=day?dayTotals(day):{kcal:0,p:0};const b=day?burnedOf(day):0;
     const L=d.toLocaleDateString("es-MX",{weekday:"narrow"}).toUpperCase();
     const rings=fut?[0,0,0]:[t.kcal/(targetOf(day,k)||1),t.p/(S.goals.p||1),b/(S.goals.move||1)];
-    return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(34,[{frac:rings[0],color:css("--red")},{frac:rings[1],color:css("--green")},{frac:rings[2],color:css("--cyan")}],"w"+k)}</button>`}).join("")}
-  <button class="nav" id="wNext" aria-label="Semana siguiente" ${canNext?"":"disabled"}>${ic("chevR")}</button></div>`;
+    return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="dl">${L}</span><span class="l">${d.getDate()}</span>${ringsSVG(34,[{frac:rings[0],color:css("--red")},{frac:rings[1],color:css("--green")},{frac:rings[2],color:css("--cyan")}],"w"+k)}</button>`}).join("")}
+  </div><button class="nav" id="wNext" aria-label="Semana siguiente" ${canNext?"":"disabled"}>${ic("chevR")}</button></div>`;
 }
 function headDate(title,extra,greet){
   const d=S.date.toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"});
@@ -1173,8 +1193,32 @@ function viewAjustes(){
 function bindView(){
   const on=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn};
   on("hintX",()=>{try{localStorage.setItem("macros-hint","1")}catch(e){}render()});
-  on("wPrev",()=>setDate(addDays(S.date,-7)));
-  on("wNext",()=>{const n=addDays(S.date,7);setDate(n>new Date()?new Date():n)});
+  const prevWeek=()=>{hap();setDate(addDays(S.date,-7))};
+  const nextWeek=()=>{const n=addDays(S.date,7);if(weekOf(S.date)[6]>=startOfDay(new Date()))return false;hap();setDate(n>new Date()?new Date():n);return true};
+  on("wPrev",prevWeek);on("wNext",nextWeek);on("wToday",()=>{hap();setDate(new Date())});
+  // drag the days sideways to change week: they follow your finger and slide out
+  const strip=document.getElementById("weekStrip"),wd=document.getElementById("wDays");
+  if(strip&&wd){
+    let x0=0,y0=0,dx=0,mode="";
+    strip.addEventListener("touchstart",e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY;dx=0;mode="";wd.style.transition="none"},{passive:true});
+    strip.addEventListener("touchmove",e=>{const t=e.touches[0];const mx=t.clientX-x0,my=t.clientY-y0;
+      if(!mode){if(Math.abs(mx)>8&&Math.abs(mx)>Math.abs(my)*1.2)mode="x";else if(Math.abs(my)>8){mode="y";return}else return}
+      if(mode!=="x")return;
+      const canN=weekOf(S.date)[6]<startOfDay(new Date());
+      dx=mx<0&&!canN?mx*0.25:mx;                 // resists when there is no next week
+      wd.style.transform=`translateX(${dx}px)`;wd.style.opacity=String(Math.max(.35,1-Math.abs(dx)/320))},{passive:true});
+    strip.addEventListener("touchend",()=>{
+      if(mode!=="x"){wd.style.transform="";return}
+      const go=dx>60?-1:dx<-60?1:0,w=wd.offsetWidth;
+      wd.style.transition="transform .22s cubic-bezier(.2,.8,.2,1),opacity .22s";
+      if(go===-1){wd.style.transform=`translateX(${w*0.6}px)`;wd.style.opacity="0";setTimeout(()=>{S.anim="";prevWeek()},180)}
+      else if(go===1&&weekOf(S.date)[6]<startOfDay(new Date())){wd.style.transform=`translateX(${-w*0.6}px)`;wd.style.opacity="0";setTimeout(()=>{S.anim="";nextWeek()},180)}
+      else{wd.style.transform="";wd.style.opacity=""}
+      mode="";
+    },{passive:true});
+    // block the tap that follows a drag
+    strip.addEventListener("click",e=>{if(Math.abs(dx)>8){e.stopPropagation();e.preventDefault();dx=0}},true);
+  }
   document.querySelectorAll(".wd[data-t]").forEach(b=>b.onclick=()=>setDate(new Date(+b.dataset.t)));
   on("dPrev",()=>setDate(addDays(S.date,-1)));
   on("dNext",()=>{if(!isToday(S.date))setDate(addDays(S.date,1))});
