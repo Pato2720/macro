@@ -403,7 +403,6 @@ html.pagelock{min-height:calc(100vh + 1px);min-height:calc(100lvh + 1px)}
 /* sheets follow the keyboard and only use the height they need */
 :root{--kb:0px}
 .sheet{bottom:var(--kb);max-height:calc(100% - var(--kb) - env(safe-area-inset-top) - 10px);transition:transform .32s cubic-bezier(.2,.85,.25,1),bottom .26s cubic-bezier(.2,.85,.25,1),max-height .26s cubic-bezier(.2,.85,.25,1)}
-.sheet.kb .sheet-in{padding-bottom:14px}
 /* small motion for the newer screens */
 .fadein{animation:sheetIn .24s cubic-bezier(.2,.8,.2,1) both}
 .slidein{animation:aFromRight .3s cubic-bezier(.2,.8,.2,1) both}
@@ -419,9 +418,6 @@ html.pagelock{min-height:calc(100vh + 1px);min-height:calc(100lvh + 1px)}
 /* long lists (food search) open at their full height at once, so nothing grows after it appears */
 .sheet.full{height:calc(100% - var(--kb) - env(safe-area-inset-top) - 10px)}
 .sheet.full .sheet-in{flex:1}
-/* with the keyboard up the sheet floats on it: all four corners rounded, no skirt below */
-.sheet.kb{border-radius:14px}
-.sheet.kb::after{display:none}
 
 /* "continue" row for a record closed without saving */
 .draftrow{display:flex;align-items:center;gap:8px;background:color-mix(in srgb,var(--yellow) 14%,var(--card2));border-radius:14px;padding:4px 6px 4px 4px;margin-bottom:12px;animation:sheetIn .3s cubic-bezier(.2,.8,.2,1) both}
