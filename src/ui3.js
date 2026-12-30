@@ -2,7 +2,6 @@
 function openAddSheet(){
   const d=DRAFT;
   openSheet(`<h3 style="margin-top:2px">Registrar comida</h3><div class="muted" style="margin-bottom:12px">Se guarda en ${esc(dayLabel(S.date,true).toLowerCase())}.</div>
-  ${d?`<div class="draftrow"><button id="opDraft"><div class="badgeic" style="background:var(--yellow);color:#000">${d.kind==="review"&&d.r.loading?'<span class="spin dark"></span>':ic("pencil")}</div><div class="main"><div class="t1">Continuar registro</div><div class="t2">${esc(draftLabel(d))}</div></div>${ic("chevR","chev")}</button><button class="x" id="opDraftX" aria-label="Descartar">${ic("x")}</button></div>`:""}
   <div class="action-list">
     <button id="opPhoto"><div class="badgeic" style="background:var(--red);color:#fff">${ic("camera")}</div><div><div class="t1">Foto del plato</div><div class="t2">${ANDROID?"Abre la cámara directo":"La IA identifica y calcula todo"}</div></div></button>
     ${ANDROID?`<button id="opGallery"><div class="badgeic" style="background:var(--orange);color:#fff">${ic("image")}</div><div><div class="t1">Foto de la galería</div><div class="t2">Una foto que ya tomaste</div></div></button>`:""}
@@ -19,8 +18,6 @@ function openAddSheet(){
   $("#opFood").onclick=()=>{fsState={q:"",cat:""};openFoodSearch()};
   $("#opManual").onclick=()=>{openReview({});R.items=[blankItem()];renderReview()};
   $("#opCancel").onclick=closeSheet;
-  const od=$("#opDraft");if(od)od.onclick=resumeDraft;
-  const ox=$("#opDraftX");if(ox)ox.onclick=()=>{if(DRAFT&&DRAFT.r&&DRAFT.r.abort)DRAFT.r.abort.abort();DRAFT=null;openAddSheet();toast("Registro descartado")};
 }
 function blankItem(name){return{nombre:name||"",porcion:"",gramos:0,kcal:"",p:"",c:"",f:""}}
 /* On Android "cam" opens the camera directly (the system camera app, so no permission prompt) and "gal" the photo picker.
@@ -78,6 +75,18 @@ function draftLabel(d){
   if(d.kind==="desc")return `“${d.text}”`;
   if(d.kind==="portion")return d.prod.name||"Producto";
   return "Registro";
+}
+/* the yellow bar above the tab bar: shows the record left open, or the analysis still running; hidden while a menu is open */
+function renderDraftBar(){
+  const bar=document.getElementById("draftBar");if(!bar)return;
+  const d=DRAFT,show=!!d&&!sheetIsOpen;
+  document.body.classList.toggle("has-draft",show);
+  if(!show){bar.classList.remove("on");return}
+  const busy=d.kind==="review"&&d.r.loading;
+  bar.innerHTML=`<button class="db-main" id="dbGo"><div class="badgeic">${busy?'<span class="spin dark"></span>':ic("pencil")}</div><div class="main"><div class="t1">${busy?"Procesando registro":"Continuar registro"}</div><div class="t2">${esc(draftLabel(d))}</div></div>${ic("chevR","chev")}</button><button class="x" id="dbX" aria-label="Descartar">${ic("x")}</button>`;
+  bar.classList.add("on");
+  bar.querySelector("#dbGo").onclick=()=>{hap();resumeDraft()};
+  bar.querySelector("#dbX").onclick=()=>{if(DRAFT&&DRAFT.r&&DRAFT.r.abort)DRAFT.r.abort.abort();DRAFT=null;renderDraftBar()};
 }
 function resumeDraft(){
   const d=DRAFT;if(!d)return;DRAFT=null;

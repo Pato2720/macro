@@ -138,7 +138,7 @@ async function analyze(kind,text){
   rr.loading=false;
   if(!shown()){
     // finished while closed: it waits as a draft under +
-    if(DRAFT&&DRAFT.kind==="review"&&DRAFT.r===rr){hap("ok");toast(rr.error?"No se pudo analizar. Toca + para verlo":"Tu comida ya está analizada. Toca + para revisarla")}
+    if(DRAFT&&DRAFT.kind==="review"&&DRAFT.r===rr){hap("ok");renderDraftBar();toast(rr.error?"No se pudo analizar. Toca + para verlo":"Tu comida ya está analizada. Toca + para revisarla")}
     return;
   }
   // if you are typing a hint when the answer arrives, wait until you leave the field so the keyboard does not close on you

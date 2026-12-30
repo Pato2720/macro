@@ -479,11 +479,29 @@ html.web::after{content:"";position:fixed;inset:0;border-radius:var(--corner);bo
 .chips.mini button{padding:7px 0;width:auto;min-width:0;align-items:center;justify-content:center}
 @media (prefers-reduced-motion:reduce){.sheet.on .sheet-in.swap>*{animation:none}}
 
+/* floating yellow bar above the tab bar for a record left open or still processing */
+.draftbar{position:fixed;left:12px;right:12px;bottom:calc(var(--tabh) + var(--tabsafe) + 10px);z-index:6;max-width:600px;margin:0 auto;
+  display:flex;align-items:center;gap:6px;padding:4px 6px 4px 4px;border-radius:16px;
+  background:color-mix(in srgb,var(--yellow) 18%,#1c1c1e);box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 0 0 1px color-mix(in srgb,var(--yellow) 35%,transparent);
+  transform:translateY(16px);opacity:0;pointer-events:none;transition:transform .3s cubic-bezier(.2,.85,.25,1),opacity .25s}
+.draftbar.on{transform:none;opacity:1;pointer-events:auto}
+.draftbar .db-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px;text-align:left;color:var(--text)}
+.draftbar .badgeic{width:34px;height:34px;border-radius:10px;background:var(--yellow);color:#000}
+.draftbar .main{flex:1;min-width:0}
+.draftbar .t1{font-weight:600;font-size:15px}
+.draftbar .t2{font-size:13px;color:var(--sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.draftbar .x{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--sec);flex:none}
+.draftbar .x svg{width:16px;height:16px}
+.draftbar .db-main:active{transform:scale(.98)}
+body.has-draft{padding-bottom:calc(var(--tabh) + var(--tabsafe) + 90px)}
+@media (prefers-reduced-motion:reduce){.draftbar{transition:none}}
+
 </style>
 </head>
 <body class="booting">
 <main id="view"></main>
 
+<div class="draftbar" id="draftBar"></div>
 <nav class="tabbar" id="tabbar">
   <button class="tab" data-tab="hoy"><span data-ic="rings"></span><b>Resumen</b></button>
   <button class="tab" data-tab="actividad"><span data-ic="flame"></span><b>Actividad</b></button>
@@ -574,7 +592,10 @@ function fmt(n){return r0(n).toLocaleString("es-MX")}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function guessMeal(){const h=new Date().getHours();return h<11?"desayuno":h<17?"comida":h<21?"cena":"colacion"}
-function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("on");clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove("on"),2600)}
+/* Only messages about a problem or a missing field are shown: confirmations of something you just did stay quiet
+   (the screen itself already shows the result). */
+const QUIET=/^(Comida registrada|Cambios guardados|Registro (eliminado|borrado|descartado)|Peso guardado|Metas actualizadas|Listo\b|Calorías activas guardadas|Entrenamiento (guardado|eliminado)|Guardé |Sigo |Tu comida ya está analizada|Ya leí la tabla|Leyendo el código|Respaldo (guardado|importado|completo)|Restaurados |Actualizado$|Ya estaba al día|Reloj (conectado|desconectado)|Apple Salud (actualizado|desconectado)|Conectado a GitHub|Buscando actualizaciones|Lo que te pases|Cada día empieza|No se pudo analizar\. Toca \+)/;
+function toast(t){if(QUIET.test(String(t)))return;const el=$("#toast");el.textContent=t;el.classList.add("on");clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove("on"),2600)}
 function totalsOf(items,mult){const m=mult||1;return (items||[]).reduce((a,i)=>({kcal:a.kcal+num(i.kcal)*m,p:a.p+num(i.p)*m,c:a.c+num(i.c)*m,f:a.f+num(i.f)*m}),{kcal:0,p:0,c:0,f:0})}
 function dayTotals(day){return ((day&&day.entries)||[]).reduce((a,e)=>{const t=totalsOf(e.items,e.mult);return{kcal:a.kcal+t.kcal,p:a.p+t.p,c:a.c+t.c,f:a.f+t.f}},{kcal:0,p:0,c:0,f:0})}
 function dayLabel(d,long){
@@ -1292,6 +1313,7 @@ function openSheet(html,nav){
   }
   $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
+  renderDraftBar();
 }
 function closeSheet(){
   runSheetCleanup();
@@ -1300,7 +1322,7 @@ function closeSheet(){
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
   sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;
   keepReviewDraft();R=null;
-  lockPage(false);
+  lockPage(false);renderDraftBar();
 }
 /* While a sheet is open the page behind is pinned in place (iOS otherwise passes the scroll through to it). */
 let pageY=0,pageLocked=false;
@@ -1506,7 +1528,7 @@ async function analyze(kind,text){
   rr.loading=false;
   if(!shown()){
     // finished while closed: it waits as a draft under +
-    if(DRAFT&&DRAFT.kind==="review"&&DRAFT.r===rr){hap("ok");toast(rr.error?"No se pudo analizar. Toca + para verlo":"Tu comida ya está analizada. Toca + para revisarla")}
+    if(DRAFT&&DRAFT.kind==="review"&&DRAFT.r===rr){hap("ok");renderDraftBar();toast(rr.error?"No se pudo analizar. Toca + para verlo":"Tu comida ya está analizada. Toca + para revisarla")}
     return;
   }
   // if you are typing a hint when the answer arrives, wait until you leave the field so the keyboard does not close on you
@@ -1524,7 +1546,6 @@ function squareThumb(im,size){const s=Math.min(im.naturalWidth,im.naturalHeight)
 function openAddSheet(){
   const d=DRAFT;
   openSheet(`<h3 style="margin-top:2px">Registrar comida</h3><div class="muted" style="margin-bottom:12px">Se guarda en ${esc(dayLabel(S.date,true).toLowerCase())}.</div>
-  ${d?`<div class="draftrow"><button id="opDraft"><div class="badgeic" style="background:var(--yellow);color:#000">${d.kind==="review"&&d.r.loading?'<span class="spin dark"></span>':ic("pencil")}</div><div class="main"><div class="t1">Continuar registro</div><div class="t2">${esc(draftLabel(d))}</div></div>${ic("chevR","chev")}</button><button class="x" id="opDraftX" aria-label="Descartar">${ic("x")}</button></div>`:""}
   <div class="action-list">
     <button id="opPhoto"><div class="badgeic" style="background:var(--red);color:#fff">${ic("camera")}</div><div><div class="t1">Foto del plato</div><div class="t2">${ANDROID?"Abre la cámara directo":"La IA identifica y calcula todo"}</div></div></button>
     ${ANDROID?`<button id="opGallery"><div class="badgeic" style="background:var(--orange);color:#fff">${ic("image")}</div><div><div class="t1">Foto de la galería</div><div class="t2">Una foto que ya tomaste</div></div></button>`:""}
@@ -1541,8 +1562,6 @@ function openAddSheet(){
   $("#opFood").onclick=()=>{fsState={q:"",cat:""};openFoodSearch()};
   $("#opManual").onclick=()=>{openReview({});R.items=[blankItem()];renderReview()};
   $("#opCancel").onclick=closeSheet;
-  const od=$("#opDraft");if(od)od.onclick=resumeDraft;
-  const ox=$("#opDraftX");if(ox)ox.onclick=()=>{if(DRAFT&&DRAFT.r&&DRAFT.r.abort)DRAFT.r.abort.abort();DRAFT=null;openAddSheet();toast("Registro descartado")};
 }
 function blankItem(name){return{nombre:name||"",porcion:"",gramos:0,kcal:"",p:"",c:"",f:""}}
 /* On Android "cam" opens the camera directly (the system camera app, so no permission prompt) and "gal" the photo picker.
@@ -1600,6 +1619,18 @@ function draftLabel(d){
   if(d.kind==="desc")return `“${d.text}”`;
   if(d.kind==="portion")return d.prod.name||"Producto";
   return "Registro";
+}
+/* the yellow bar above the tab bar: shows the record left open, or the analysis still running; hidden while a menu is open */
+function renderDraftBar(){
+  const bar=document.getElementById("draftBar");if(!bar)return;
+  const d=DRAFT,show=!!d&&!sheetIsOpen;
+  document.body.classList.toggle("has-draft",show);
+  if(!show){bar.classList.remove("on");return}
+  const busy=d.kind==="review"&&d.r.loading;
+  bar.innerHTML=`<button class="db-main" id="dbGo"><div class="badgeic">${busy?'<span class="spin dark"></span>':ic("pencil")}</div><div class="main"><div class="t1">${busy?"Procesando registro":"Continuar registro"}</div><div class="t2">${esc(draftLabel(d))}</div></div>${ic("chevR","chev")}</button><button class="x" id="dbX" aria-label="Descartar">${ic("x")}</button>`;
+  bar.classList.add("on");
+  bar.querySelector("#dbGo").onclick=()=>{hap();resumeDraft()};
+  bar.querySelector("#dbX").onclick=()=>{if(DRAFT&&DRAFT.r&&DRAFT.r.abort)DRAFT.r.abort.abort();DRAFT=null;renderDraftBar()};
 }
 function resumeDraft(){
   const d=DRAFT;if(!d)return;DRAFT=null;
@@ -1910,7 +1941,7 @@ async function readLabel(code,im,partial){
   const ac=new AbortController();let visible=true;
   setSheetCleanup(()=>{visible=false;toast("Sigo leyendo la tabla. Te aviso cuando esté")});
   const finish=(prod)=>{if(visible){setSheetCleanup(null);openPortion(prod,{fresh:true})}
-    else{DRAFT={kind:"portion",prod,opt:{fresh:true}};hap("ok");toast("Ya leí la tabla. Toca + para continuar")}};
+    else{DRAFT={kind:"portion",prod,opt:{fresh:true}};hap("ok");renderDraftBar();toast("Ya leí la tabla. Toca + para continuar")}};
   const t0=Date.now(),tk=setInterval(()=>{const e=document.getElementById("lbSecs");if(e)e.textContent=Math.round((Date.now()-t0)/1000)+" s";else clearInterval(tk)},1000);
   const b64=draw(im,1400).toDataURL("image/jpeg",.85).split(",")[1];
   const prompt=`Lee la tabla nutrimental de la foto (puede decir "Información nutrimental", "Tabla nutrimental" o "Nutrition Facts"). Copia los números tal como están impresos, sin estimar.

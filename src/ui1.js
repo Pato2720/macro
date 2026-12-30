@@ -72,7 +72,10 @@ function fmt(n){return r0(n).toLocaleString("es-MX")}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function guessMeal(){const h=new Date().getHours();return h<11?"desayuno":h<17?"comida":h<21?"cena":"colacion"}
-function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("on");clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove("on"),2600)}
+/* Only messages about a problem or a missing field are shown: confirmations of something you just did stay quiet
+   (the screen itself already shows the result). */
+const QUIET=/^(Comida registrada|Cambios guardados|Registro (eliminado|borrado|descartado)|Peso guardado|Metas actualizadas|Listo\b|Calorías activas guardadas|Entrenamiento (guardado|eliminado)|Guardé |Sigo |Tu comida ya está analizada|Ya leí la tabla|Leyendo el código|Respaldo (guardado|importado|completo)|Restaurados |Actualizado$|Ya estaba al día|Reloj (conectado|desconectado)|Apple Salud (actualizado|desconectado)|Conectado a GitHub|Buscando actualizaciones|Lo que te pases|Cada día empieza|No se pudo analizar\. Toca \+)/;
+function toast(t){if(QUIET.test(String(t)))return;const el=$("#toast");el.textContent=t;el.classList.add("on");clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove("on"),2600)}
 function totalsOf(items,mult){const m=mult||1;return (items||[]).reduce((a,i)=>({kcal:a.kcal+num(i.kcal)*m,p:a.p+num(i.p)*m,c:a.c+num(i.c)*m,f:a.f+num(i.f)*m}),{kcal:0,p:0,c:0,f:0})}
 function dayTotals(day){return ((day&&day.entries)||[]).reduce((a,e)=>{const t=totalsOf(e.items,e.mult);return{kcal:a.kcal+t.kcal,p:a.p+t.p,c:a.c+t.c,f:a.f+t.f}},{kcal:0,p:0,c:0,f:0})}
 function dayLabel(d,long){

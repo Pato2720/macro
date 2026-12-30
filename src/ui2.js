@@ -356,6 +356,7 @@ function openSheet(html,nav){
   }
   $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
+  renderDraftBar();
 }
 function closeSheet(){
   runSheetCleanup();
@@ -364,7 +365,7 @@ function closeSheet(){
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
   sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;
   keepReviewDraft();R=null;
-  lockPage(false);
+  lockPage(false);renderDraftBar();
 }
 /* While a sheet is open the page behind is pinned in place (iOS otherwise passes the scroll through to it). */
 let pageY=0,pageLocked=false;

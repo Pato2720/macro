@@ -165,7 +165,7 @@ async function readLabel(code,im,partial){
   const ac=new AbortController();let visible=true;
   setSheetCleanup(()=>{visible=false;toast("Sigo leyendo la tabla. Te aviso cuando esté")});
   const finish=(prod)=>{if(visible){setSheetCleanup(null);openPortion(prod,{fresh:true})}
-    else{DRAFT={kind:"portion",prod,opt:{fresh:true}};hap("ok");toast("Ya leí la tabla. Toca + para continuar")}};
+    else{DRAFT={kind:"portion",prod,opt:{fresh:true}};hap("ok");renderDraftBar();toast("Ya leí la tabla. Toca + para continuar")}};
   const t0=Date.now(),tk=setInterval(()=>{const e=document.getElementById("lbSecs");if(e)e.textContent=Math.round((Date.now()-t0)/1000)+" s";else clearInterval(tk)},1000);
   const b64=draw(im,1400).toDataURL("image/jpeg",.85).split(",")[1];
   const prompt=`Lee la tabla nutrimental de la foto (puede decir "Información nutrimental", "Tabla nutrimental" o "Nutrition Facts"). Copia los números tal como están impresos, sin estimar.

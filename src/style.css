@@ -462,3 +462,20 @@ html.web::after{content:"";position:fixed;inset:0;border-radius:var(--corner);bo
 .chips.mini{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:10px 0 4px;gap:6px}
 .chips.mini button{padding:7px 0;width:auto;min-width:0;align-items:center;justify-content:center}
 @media (prefers-reduced-motion:reduce){.sheet.on .sheet-in.swap>*{animation:none}}
+
+/* floating yellow bar above the tab bar for a record left open or still processing */
+.draftbar{position:fixed;left:12px;right:12px;bottom:calc(var(--tabh) + var(--tabsafe) + 10px);z-index:6;max-width:600px;margin:0 auto;
+  display:flex;align-items:center;gap:6px;padding:4px 6px 4px 4px;border-radius:16px;
+  background:color-mix(in srgb,var(--yellow) 18%,#1c1c1e);box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 0 0 1px color-mix(in srgb,var(--yellow) 35%,transparent);
+  transform:translateY(16px);opacity:0;pointer-events:none;transition:transform .3s cubic-bezier(.2,.85,.25,1),opacity .25s}
+.draftbar.on{transform:none;opacity:1;pointer-events:auto}
+.draftbar .db-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px;text-align:left;color:var(--text)}
+.draftbar .badgeic{width:34px;height:34px;border-radius:10px;background:var(--yellow);color:#000}
+.draftbar .main{flex:1;min-width:0}
+.draftbar .t1{font-weight:600;font-size:15px}
+.draftbar .t2{font-size:13px;color:var(--sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.draftbar .x{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--sec);flex:none}
+.draftbar .x svg{width:16px;height:16px}
+.draftbar .db-main:active{transform:scale(.98)}
+body.has-draft{padding-bottom:calc(var(--tabh) + var(--tabsafe) + 90px)}
+@media (prefers-reduced-motion:reduce){.draftbar{transition:none}}
