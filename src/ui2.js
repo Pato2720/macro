@@ -292,16 +292,25 @@ function openSheet(html,nav){
   runSheetCleanup();
   const head=nav?`${nav.locked?"":`<div class="grab"></div>`}<div class="snav"><button class="l" id="snL" ${nav.left===""?'style="visibility:hidden" tabindex="-1"':""}>${nav.left===""?"&nbsp;":(nav.left||"Cancelar")}</button><div class="c">${nav.title||""}</div><button class="r" id="snR" ${nav.rightDisabled?"disabled":""}>${nav.right||""}</button></div>`:`<div class="grab"></div>`;
   sheetLocked=!!(nav&&nav.locked);
-  // sheets with text fields open tall, so the field sits above where the keyboard will appear and iOS
-  // does not have to slide the whole screen up (that slide is what looked rough)
-  $("#sheet").classList.toggle("tall",/<(input(?![^>]*type="(checkbox|file)")|textarea)\b/.test(html));
+  // a sheet only takes the height its content needs; when one menu replaces another, the height glides to the new size
+  const sh=$("#sheet"),wasOpen=sheetIsOpen&&sh.classList.contains("on");
+  const h0=wasOpen?sh.getBoundingClientRect().height:0;
+  sh.classList.remove("tall");
   $("#sheetBody").innerHTML=head+html;
+  if(wasOpen&&!REDUCE){
+    sh.style.height="";const h1=sh.getBoundingClientRect().height;
+    if(Math.abs(h1-h0)>2){
+      sh.style.transition="height .32s cubic-bezier(.2,.85,.25,1)";sh.style.height=h0+"px";sh.offsetHeight;sh.style.height=h1+"px";
+      clearTimeout(sh._ht);sh._ht=setTimeout(()=>{sh.style.height="";sh.style.transition=""},360);
+    }
+  }
   $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
 }
 function closeSheet(){
   runSheetCleanup();
-  const sh=$("#sheet"),sc=$("#scrim");
+  const sh=$("#sheet"),sc=$("#scrim");clearTimeout(sh._ht);sh.style.height="";
+  if(document.activeElement&&sh.contains(document.activeElement))document.activeElement.blur();
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
   sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
   lockPage(false);
@@ -314,6 +323,24 @@ function lockPage(on){
   else if(!on&&pageLocked){pageLocked=false;document.documentElement.classList.remove("pagelock");b.style.position="";b.style.top="";b.style.left="";b.style.right="";b.style.width="";window.scrollTo(0,pageY)}
 }
 $("#scrim").onclick=()=>{if(!sheetLocked)closeSheet()};
+
+/* Keyboard: the open sheet sits right on top of it and shrinks to the space left, so what you type stays visible.
+   visualViewport says how much of the screen the keyboard covers (iOS also scrolls the page, hence offsetTop). */
+(function keyboardFollow(){
+  const vv=window.visualViewport;if(!vv)return;
+  const sh=$("#sheet");let last=-1;
+  const apply=()=>{
+    const kb=Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop));
+    const k=kb>60?kb:0; // ignore toolbar wobble
+    if(k===last)return;last=k;
+    document.documentElement.style.setProperty("--kb",k+"px");
+    sh.classList.toggle("kb",k>0);
+    if(k>0){const a=document.activeElement;if(a&&sh.contains(a))setTimeout(()=>a.scrollIntoView({block:"nearest",behavior:REDUCE?"auto":"smooth"}),260)}
+  };
+  vv.addEventListener("resize",apply);vv.addEventListener("scroll",apply);
+  document.addEventListener("focusin",e=>{if(sh.contains(e.target))setTimeout(apply,60)});
+  document.addEventListener("focusout",()=>setTimeout(apply,120));
+})();
 
 /* Drag a sheet down to close it, like iOS: from the grabber or header anywhere, from the content when it is scrolled to the top. */
 (function sheetDrag(){

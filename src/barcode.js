@@ -238,7 +238,13 @@ function openPortion(prod,opt){
     if(st.mode==="env")return st.amt===1?"envase":"envases";
     return "× "+(modes.find(m=>m[0]===st.mode)||[])[1];
   };
-  const upd=()=>{$("#ppTot").innerHTML=totHTML();$("#ppUnit").textContent=unitTxt()};
+  // totals count to the new value instead of jumping
+  let shown=tot();
+  const upd=()=>{
+    const t=tot(),from=shown;shown=t;$("#ppUnit").textContent=unitTxt();
+    const els=document.querySelectorAll("#ppTot b");if(els.length!==4){$("#ppTot").innerHTML=totHTML();return}
+    [["kcal",0],["p",1],["c",1],["f",1]].forEach(([k,d],i)=>tweenText(els[i],from[k],t[k],d));
+  };
   const amtEl=$("#ppAmt");
   amtEl.oninput=()=>{st.amt=Math.max(0,num(amtEl.value));upd()};
   const stepBy=d=>{const inc=st.mode==="peso"?(st.amt>=100?25:10):0.5;st.amt=Math.max(0,Math.round((st.amt+d*inc)*100)/100);amtEl.value=st.amt;upd();hap()};

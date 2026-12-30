@@ -48,17 +48,17 @@ async function openFoodSearch(){
     const txt=q.value.trim();fsState.q=txt;
     if(txt){
       const r=searchFoods(txt);
-      list.innerHTML=r.length?`<div class="list" style="margin-top:12px">${r.map(foodRow).join("")}</div>`
+      list.innerHTML=r.length?`<div class="list fadein" style="margin-top:12px">${r.map(foodRow).join("")}</div>`
         :`<div class="muted" style="text-align:center;padding:26px 8px">No está en la base.<br><button class="link" id="fsAi" style="margin-top:10px">${ic("sparkle")} Calcularlo con IA: “${esc(txt)}”</button></div>`;
       const ai=$("#fsAi");if(ai)ai.onclick=()=>{if(!S.apiKey){openKeySheet(true);return}openReview({});analyze("text",txt)};
     }else if(fsState.cat){
       const r=FOODS.filter(f=>f[2]===fsState.cat).sort((a,b)=>a[0].localeCompare(b[0],"es"));
-      list.innerHTML=`<button class="link" id="fsBack" style="margin:14px 2px 0">${ic("chevL")} Categorías</button><div class="sec">${esc(fsState.cat)}</div><div class="list">${r.map(foodRow).join("")}</div>`;
+      list.innerHTML=`<button class="link" id="fsBack" style="margin:14px 2px 0">${ic("chevL")} Categorías</button><div class="sec">${esc(fsState.cat)}</div><div class="list fadein slidein">${r.map(foodRow).join("")}</div>`;
       $("#fsBack").onclick=()=>{fsState.cat="";draw()};
     }else{
       const fav=Object.entries(FOODUSE).sort((a,b)=>b[1].n-a[1].n||b[1].ts-a[1].ts).map(([n])=>FOODS.find(f=>f[0]===n)).filter(Boolean).slice(0,8);
-      list.innerHTML=`${fav.length?`<div class="sec">Tus frecuentes</div><div class="list">${fav.map(foodRow).join("")}</div>`:""}
-        <div class="sec">Categorías</div><div class="catgrid">${FOOD_CATS.map(c=>`<button data-cat="${esc(c)}">${esc(c)}<small>${FOODS.filter(f=>f[2]===c).length}</small></button>`).join("")}</div>`;
+      list.innerHTML=`${fav.length?`<div class="sec">Tus frecuentes</div><div class="list fadein">${fav.map(foodRow).join("")}</div>`:""}
+        <div class="sec">Categorías</div><div class="catgrid fadein">${FOOD_CATS.map(c=>`<button data-cat="${esc(c)}">${esc(c)}<small>${FOODS.filter(f=>f[2]===c).length}</small></button>`).join("")}</div>`;
       document.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{fsState.cat=b.dataset.cat;draw();const sb=$("#sheetBody");if(sb)sb.scrollTop=0});
     }
     document.querySelectorAll("[data-food]").forEach(b=>b.onclick=()=>{

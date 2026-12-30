@@ -297,8 +297,6 @@ code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;backgroun
 .hint{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:var(--fs-sm);color:var(--sec)}
 .hint .ic{width:17px;height:17px;color:var(--green);flex:none}
 .hint b{color:var(--text);font-weight:600}
-.sheet.tall{height:calc(100% - env(safe-area-inset-top) - 10px)}
-.sheet.tall .sheet-in{flex:1}
 /* no scroll indicator anywhere (iOS draws one on the right) */
 html,body,.sheet-in,#trends{scrollbar-width:none;-ms-overflow-style:none}
 html::-webkit-scrollbar,body::-webkit-scrollbar,.sheet-in::-webkit-scrollbar,*::-webkit-scrollbar{display:none;width:0;height:0;background:transparent}
@@ -416,6 +414,22 @@ html.pagelock{min-height:calc(100vh + 1px);min-height:calc(100lvh + 1px)}
 .chips button{background:var(--fill);border-radius:12px;padding:8px 12px;font-size:14px;font-weight:600;color:var(--text);display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;border:1.5px solid transparent;max-width:100%}
 .chips button small{font-size:12px;color:var(--sec);font-weight:500;margin-top:2px}
 .chips button.on{background:color-mix(in srgb,var(--blue) 22%,transparent);border-color:var(--blue)}
+
+/* sheets follow the keyboard and only use the height they need */
+:root{--kb:0px}
+.sheet{bottom:var(--kb);max-height:calc(100% - var(--kb) - env(safe-area-inset-top) - 10px);transition:transform .32s cubic-bezier(.2,.85,.25,1),bottom .26s cubic-bezier(.2,.85,.25,1),max-height .26s cubic-bezier(.2,.85,.25,1)}
+.sheet.kb .sheet-in{padding-bottom:14px}
+/* small motion for the newer screens */
+.fadein{animation:sheetIn .24s cubic-bezier(.2,.8,.2,1) both}
+.slidein{animation:aFromRight .3s cubic-bezier(.2,.8,.2,1) both}
+.catgrid button,.chips button,.amtrow .step,.action-list button,.prodhead .badgeic{transition:transform .15s ease,background-color .2s ease,border-color .2s ease}
+.catgrid button:active,.chips button:active,.amtrow .step:active,.action-list button:active{transform:scale(.95)}
+.snav .r:active,.snav .l:active{opacity:.5}
+.totals b{display:inline-block}
+.bump{animation:bump .32s cubic-bezier(.3,1.4,.5,1)}
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
+.scanbox{animation:pop .4s cubic-bezier(.3,1.3,.5,1) both}
+@media (prefers-reduced-motion:reduce){.fadein,.slidein,.bump,.scanbox{animation:none}}
 
 </style>
 </head>
@@ -548,6 +562,15 @@ function animateNum(el,from,to,dur){
   dur=dur||700;const t0=performance.now();el.textContent=fmt(from);
   const step=t=>{const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);el.textContent=fmt(from+(to-from)*e);if(p<1&&el.isConnected)requestAnimationFrame(step)};
   requestAnimationFrame(step);
+}
+/* counts a number shown with 0 or 1 decimal from one value to another */
+function tweenText(el,from,to,dec){
+  const f=v=>dec?(Math.round(v*10)/10).toFixed(Math.round(to*10)%10===0&&Math.abs(v-to)<.05?0:1):String(Math.round(v));
+  if(REDUCE||Math.abs(from-to)<(dec?.05:.5)){el.textContent=f(to);return}
+  cancelAnimationFrame(el._tw);const t0=performance.now(),dur=320;
+  const step=t=>{const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);el.textContent=f(from+(to-from)*e);if(p<1&&el.isConnected)el._tw=requestAnimationFrame(step)};
+  el._tw=requestAnimationFrame(step);
+  el.classList.remove("bump");void el.offsetWidth;el.classList.add("bump");
 }
 /* Runs after every render: numbers count from their previous value, rings and bars fill from where they were. */
 function animateIn(root){
@@ -1143,16 +1166,25 @@ function openSheet(html,nav){
   runSheetCleanup();
   const head=nav?`${nav.locked?"":`<div class="grab"></div>`}<div class="snav"><button class="l" id="snL" ${nav.left===""?'style="visibility:hidden" tabindex="-1"':""}>${nav.left===""?"&nbsp;":(nav.left||"Cancelar")}</button><div class="c">${nav.title||""}</div><button class="r" id="snR" ${nav.rightDisabled?"disabled":""}>${nav.right||""}</button></div>`:`<div class="grab"></div>`;
   sheetLocked=!!(nav&&nav.locked);
-  // sheets with text fields open tall, so the field sits above where the keyboard will appear and iOS
-  // does not have to slide the whole screen up (that slide is what looked rough)
-  $("#sheet").classList.toggle("tall",/<(input(?![^>]*type="(checkbox|file)")|textarea)\b/.test(html));
+  // a sheet only takes the height its content needs; when one menu replaces another, the height glides to the new size
+  const sh=$("#sheet"),wasOpen=sheetIsOpen&&sh.classList.contains("on");
+  const h0=wasOpen?sh.getBoundingClientRect().height:0;
+  sh.classList.remove("tall");
   $("#sheetBody").innerHTML=head+html;
+  if(wasOpen&&!REDUCE){
+    sh.style.height="";const h1=sh.getBoundingClientRect().height;
+    if(Math.abs(h1-h0)>2){
+      sh.style.transition="height .32s cubic-bezier(.2,.85,.25,1)";sh.style.height=h0+"px";sh.offsetHeight;sh.style.height=h1+"px";
+      clearTimeout(sh._ht);sh._ht=setTimeout(()=>{sh.style.height="";sh.style.transition=""},360);
+    }
+  }
   $("#scrim").classList.add("on");$("#sheet").classList.add("on");$("#sheetBody").scrollTop=0;sheetIsOpen=true;lockPage(true);
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
 }
 function closeSheet(){
   runSheetCleanup();
-  const sh=$("#sheet"),sc=$("#scrim");
+  const sh=$("#sheet"),sc=$("#scrim");clearTimeout(sh._ht);sh.style.height="";
+  if(document.activeElement&&sh.contains(document.activeElement))document.activeElement.blur();
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
   sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
   lockPage(false);
@@ -1165,6 +1197,24 @@ function lockPage(on){
   else if(!on&&pageLocked){pageLocked=false;document.documentElement.classList.remove("pagelock");b.style.position="";b.style.top="";b.style.left="";b.style.right="";b.style.width="";window.scrollTo(0,pageY)}
 }
 $("#scrim").onclick=()=>{if(!sheetLocked)closeSheet()};
+
+/* Keyboard: the open sheet sits right on top of it and shrinks to the space left, so what you type stays visible.
+   visualViewport says how much of the screen the keyboard covers (iOS also scrolls the page, hence offsetTop). */
+(function keyboardFollow(){
+  const vv=window.visualViewport;if(!vv)return;
+  const sh=$("#sheet");let last=-1;
+  const apply=()=>{
+    const kb=Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop));
+    const k=kb>60?kb:0; // ignore toolbar wobble
+    if(k===last)return;last=k;
+    document.documentElement.style.setProperty("--kb",k+"px");
+    sh.classList.toggle("kb",k>0);
+    if(k>0){const a=document.activeElement;if(a&&sh.contains(a))setTimeout(()=>a.scrollIntoView({block:"nearest",behavior:REDUCE?"auto":"smooth"}),260)}
+  };
+  vv.addEventListener("resize",apply);vv.addEventListener("scroll",apply);
+  document.addEventListener("focusin",e=>{if(sh.contains(e.target))setTimeout(apply,60)});
+  document.addEventListener("focusout",()=>setTimeout(apply,120));
+})();
 
 /* Drag a sheet down to close it, like iOS: from the grabber or header anywhere, from the content when it is scrolled to the top. */
 (function sheetDrag(){
@@ -1764,7 +1814,13 @@ function openPortion(prod,opt){
     if(st.mode==="env")return st.amt===1?"envase":"envases";
     return "× "+(modes.find(m=>m[0]===st.mode)||[])[1];
   };
-  const upd=()=>{$("#ppTot").innerHTML=totHTML();$("#ppUnit").textContent=unitTxt()};
+  // totals count to the new value instead of jumping
+  let shown=tot();
+  const upd=()=>{
+    const t=tot(),from=shown;shown=t;$("#ppUnit").textContent=unitTxt();
+    const els=document.querySelectorAll("#ppTot b");if(els.length!==4){$("#ppTot").innerHTML=totHTML();return}
+    [["kcal",0],["p",1],["c",1],["f",1]].forEach(([k,d],i)=>tweenText(els[i],from[k],t[k],d));
+  };
   const amtEl=$("#ppAmt");
   amtEl.oninput=()=>{st.amt=Math.max(0,num(amtEl.value));upd()};
   const stepBy=d=>{const inc=st.mode==="peso"?(st.amt>=100?25:10):0.5;st.amt=Math.max(0,Math.round((st.amt+d*inc)*100)/100);amtEl.value=st.amt;upd();hap()};
@@ -1846,17 +1902,17 @@ async function openFoodSearch(){
     const txt=q.value.trim();fsState.q=txt;
     if(txt){
       const r=searchFoods(txt);
-      list.innerHTML=r.length?`<div class="list" style="margin-top:12px">${r.map(foodRow).join("")}</div>`
+      list.innerHTML=r.length?`<div class="list fadein" style="margin-top:12px">${r.map(foodRow).join("")}</div>`
         :`<div class="muted" style="text-align:center;padding:26px 8px">No está en la base.<br><button class="link" id="fsAi" style="margin-top:10px">${ic("sparkle")} Calcularlo con IA: “${esc(txt)}”</button></div>`;
       const ai=$("#fsAi");if(ai)ai.onclick=()=>{if(!S.apiKey){openKeySheet(true);return}openReview({});analyze("text",txt)};
     }else if(fsState.cat){
       const r=FOODS.filter(f=>f[2]===fsState.cat).sort((a,b)=>a[0].localeCompare(b[0],"es"));
-      list.innerHTML=`<button class="link" id="fsBack" style="margin:14px 2px 0">${ic("chevL")} Categorías</button><div class="sec">${esc(fsState.cat)}</div><div class="list">${r.map(foodRow).join("")}</div>`;
+      list.innerHTML=`<button class="link" id="fsBack" style="margin:14px 2px 0">${ic("chevL")} Categorías</button><div class="sec">${esc(fsState.cat)}</div><div class="list fadein slidein">${r.map(foodRow).join("")}</div>`;
       $("#fsBack").onclick=()=>{fsState.cat="";draw()};
     }else{
       const fav=Object.entries(FOODUSE).sort((a,b)=>b[1].n-a[1].n||b[1].ts-a[1].ts).map(([n])=>FOODS.find(f=>f[0]===n)).filter(Boolean).slice(0,8);
-      list.innerHTML=`${fav.length?`<div class="sec">Tus frecuentes</div><div class="list">${fav.map(foodRow).join("")}</div>`:""}
-        <div class="sec">Categorías</div><div class="catgrid">${FOOD_CATS.map(c=>`<button data-cat="${esc(c)}">${esc(c)}<small>${FOODS.filter(f=>f[2]===c).length}</small></button>`).join("")}</div>`;
+      list.innerHTML=`${fav.length?`<div class="sec">Tus frecuentes</div><div class="list fadein">${fav.map(foodRow).join("")}</div>`:""}
+        <div class="sec">Categorías</div><div class="catgrid fadein">${FOOD_CATS.map(c=>`<button data-cat="${esc(c)}">${esc(c)}<small>${FOODS.filter(f=>f[2]===c).length}</small></button>`).join("")}</div>`;
       document.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{fsState.cat=b.dataset.cat;draw();const sb=$("#sheetBody");if(sb)sb.scrollTop=0});
     }
     document.querySelectorAll("[data-food]").forEach(b=>b.onclick=()=>{

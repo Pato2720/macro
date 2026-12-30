@@ -109,6 +109,15 @@ function animateNum(el,from,to,dur){
   const step=t=>{const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);el.textContent=fmt(from+(to-from)*e);if(p<1&&el.isConnected)requestAnimationFrame(step)};
   requestAnimationFrame(step);
 }
+/* counts a number shown with 0 or 1 decimal from one value to another */
+function tweenText(el,from,to,dec){
+  const f=v=>dec?(Math.round(v*10)/10).toFixed(Math.round(to*10)%10===0&&Math.abs(v-to)<.05?0:1):String(Math.round(v));
+  if(REDUCE||Math.abs(from-to)<(dec?.05:.5)){el.textContent=f(to);return}
+  cancelAnimationFrame(el._tw);const t0=performance.now(),dur=320;
+  const step=t=>{const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);el.textContent=f(from+(to-from)*e);if(p<1&&el.isConnected)el._tw=requestAnimationFrame(step)};
+  el._tw=requestAnimationFrame(step);
+  el.classList.remove("bump");void el.offsetWidth;el.classList.add("bump");
+}
 /* Runs after every render: numbers count from their previous value, rings and bars fill from where they were. */
 function animateIn(root){
   root.querySelectorAll("[data-arc]").forEach(c=>{
