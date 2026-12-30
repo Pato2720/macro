@@ -204,42 +204,59 @@ function openManualProduct(code,partial){
 function openPortion(prod,opt){
   opt=opt||{};
   const u=prod.unit||"g";
+  // database foods bring a list of typical portions; scanned products bring serving and package size
   const modes=[];
-  if(prod.serving)modes.push(["por",`Porción${prod.servingLabel?" ("+esc(prod.servingLabel)+")":` (${r0(prod.serving)} ${u})`}`]);
-  modes.push(["peso",u==="ml"?"Mililitros":"Gramos"]);
-  if(prod.pack&&prod.pack!==prod.serving)modes.push(["env",`Envase (${r0(prod.pack)} ${u})`]);
-  const st={mode:modes[0][0],amt:modes[0][0]==="peso"?100:1,meal:guessMeal(),name:prod.name};
-  const grams=()=>st.mode==="por"?st.amt*prod.serving:st.mode==="env"?st.amt*prod.pack:st.amt;
+  if(prod.portions&&prod.portions.length)prod.portions.forEach(([l,g],i)=>modes.push(["p"+i,l,g]));
+  else{
+    if(prod.serving)modes.push(["por",`Porción${prod.servingLabel?" ("+esc(prod.servingLabel)+")":` (${r0(prod.serving)} ${u})`}`,prod.serving]);
+    if(prod.pack&&prod.pack!==prod.serving)modes.push(["env",`Envase (${r0(prod.pack)} ${u})`,prod.pack]);
+  }
+  modes.splice(prod.portions?modes.length:(prod.serving?1:0),0,["peso",u==="ml"?"Mililitros":"Gramos",1]);
+  const first=opt.mode&&modes.find(m=>m[0]===opt.mode)?opt.mode:modes[0][0];
+  const st={mode:first,amt:first==="peso"?(opt.grams||100):(opt.amt||1),meal:opt.meal||guessMeal(),name:prod.name};
+  const modeG=()=>(modes.find(m=>m[0]===st.mode)||modes[0])[2];
+  const grams=()=>st.mode==="peso"?st.amt:st.amt*modeG();
   const tot=()=>{const g=grams()/100;return{kcal:prod.per100.kcal*g,p:prod.per100.p*g,c:prod.per100.c*g,f:prod.per100.f*g}};
   const totHTML=()=>{const t=tot();return [["kcal",r0(t.kcal),"KCAL","--red"],["p",fmt1(t.p),"PROT","--green"],["c",fmt1(t.c),"CARB","--orange"],["f",fmt1(t.f),"GRASA","--purple"]]
     .map(([k,v,l,c])=>`<div><b style="color:var(${c})">${v}</b><span>${l}</span></div>`).join("")};
   const needName=opt.fresh&&(!prod.name||/^Producto \d/.test(prod.name));
-  openSheet(`<div class="prodhead"><div class="badgeic" style="background:var(--blue);color:#fff">${ic("barcode")}</div><div class="main">
+  const chips=!!prod.portions;
+  openSheet(`<div class="prodhead"><div class="badgeic" style="background:${prod.src==="base"?"var(--green)":"var(--blue)"};color:#fff">${ic(prod.src==="base"?"rings":"barcode")}</div><div class="main">
     ${needName||opt.fresh?`<input class="field" id="ppName" placeholder="Nombre del producto" value="${esc(needName?"":prod.name)}">`:`<div class="t1">${esc(prod.name)}</div>`}
     <div class="t2">${esc([prod.brand,`${r0(prod.per100.kcal)} kcal por 100 ${u}`].filter(Boolean).join(" · "))}</div></div></div>
-  ${segHTML("ppMode",modes,st.mode,"margin:14px 0 10px")}
+  ${chips?`<div class="chips" id="ppMode">${modes.map(([v,l,g])=>`<button data-v="${v}" class="${v===st.mode?"on":""}">${esc(l)}${v==="peso"?"":`<small>${r0(g)} ${u}</small>`}</button>`).join("")}</div>`
+         :segHTML("ppMode",modes.map(m=>[m[0],m[1]]),st.mode,"margin:14px 0 10px")}
   <div class="amtrow"><button class="step" id="ppMinus" aria-label="Menos">${ic("minus")}</button><input class="field num" id="ppAmt" inputmode="decimal" value="${st.amt}"><span class="unit" id="ppUnit"></span><button class="step" id="ppPlus" aria-label="Más">${ic("plus")}</button></div>
   <div class="totals" id="ppTot" style="margin-top:12px">${totHTML()}</div>
   ${segHTML("ppMeal",MEALS.map(([k,n])=>[k,n]),st.meal,"margin:14px 0 4px")}
-  ${prod.src==="off"?`<div class="foot" style="padding:10px 4px 0">Datos de Open Food Facts. Si algo no cuadra con tu empaque, puedes editarlo después de registrarlo.</div>`:""}`,
-  {title:"¿Cuánto comiste?",left:"Atrás",right:"Registrar",onLeft:()=>{lastScan.t=Date.now();openBarcode()},onRight:save});
-  const unitTxt=()=>st.mode==="peso"?u:st.mode==="por"?(st.amt===1?"porción":"porciones"):(st.amt===1?"envase":"envases");
+  ${prod.src==="off"?`<div class="foot" style="padding:10px 4px 0">Datos de Open Food Facts. Si algo no cuadra con tu empaque, puedes editarlo después de registrarlo.</div>`:""}
+  ${prod.src==="base"&&prod.recipe?`<div class="foot" style="padding:10px 4px 0">Calculado con una receta típica. Si el tuyo fue distinto, ajusta la cantidad o edítalo después.</div>`:""}`,
+  {title:"¿Cuánto comiste?",left:"Atrás",right:"Registrar",onLeft:()=>{if(opt.back)opt.back();else{lastScan.t=Date.now();openBarcode()}},onRight:save});
+  const unitTxt=()=>{
+    if(st.mode==="peso")return u;
+    if(st.mode==="por")return st.amt===1?"porción":"porciones";
+    if(st.mode==="env")return st.amt===1?"envase":"envases";
+    return "× "+(modes.find(m=>m[0]===st.mode)||[])[1];
+  };
   const upd=()=>{$("#ppTot").innerHTML=totHTML();$("#ppUnit").textContent=unitTxt()};
   const amtEl=$("#ppAmt");
   amtEl.oninput=()=>{st.amt=Math.max(0,num(amtEl.value));upd()};
   const stepBy=d=>{const inc=st.mode==="peso"?(st.amt>=100?25:10):0.5;st.amt=Math.max(0,Math.round((st.amt+d*inc)*100)/100);amtEl.value=st.amt;upd();hap()};
   $("#ppMinus").onclick=()=>stepBy(-1);$("#ppPlus").onclick=()=>stepBy(1);
-  bindSeg("ppMode",v=>{st.mode=v;st.amt=v==="peso"?(prod.serving||100):1;amtEl.value=r0(st.amt*100)/100;upd()});
+  const setMode=v=>{const prevG=grams();st.mode=v;st.amt=v==="peso"?r0(prevG||100):1;amtEl.value=st.amt;upd()};
+  if(chips)document.querySelectorAll("#ppMode button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#ppMode button").forEach(x=>x.classList.toggle("on",x===b));setMode(b.dataset.v);hap()});
+  else bindSeg("ppMode",setMode);
   bindSeg("ppMeal",v=>{st.meal=v});
   const nm=$("#ppName");if(nm)nm.oninput=()=>{st.name=nm.value};
   upd();
   async function save(){
     if(!(st.amt>0)){toast("Escribe cuánto comiste");return}
     const name=(st.name||"").trim()||prod.name||"Producto";
-    if(opt.fresh||name!==prod.name){prod.name=name}
-    await keepProd(prod);
     const t=tot(),g=grams();
-    const porcion=st.mode==="peso"?`${r0(g)} ${u}`:`${fmt1(st.amt)} ${unitTxt()} (${r0(g)} ${u})`;
+    const ml=modes.find(m=>m[0]===st.mode)||[];
+    const porcion=st.mode==="peso"?`${r0(g)} ${u}`:chips?`${st.amt===1?"":fmt1(st.amt)+" × "}${ml[1]} (${r0(g)} ${u})`:`${fmt1(st.amt)} ${unitTxt()} (${r0(g)} ${u})`;
+    if(prod.src!=="base"){if(opt.fresh||name!==prod.name)prod.name=name;await keepProd(prod)}
+    else await noteFoodUse(prod.name,{mode:st.mode,amt:st.amt});
     const label=prod.brand&&!name.toLowerCase().includes(prod.brand.toLowerCase())?`${name} · ${prod.brand}`:name;
     const e={id:uid(),ts:Date.now(),meal:st.meal,name:label,mult:1,thumb:"",conf:"",
       items:[{nombre:label,porcion,gramos:r0(g),kcal:r0(t.kcal),p:Math.round(t.p*10)/10,c:Math.round(t.c*10)/10,f:Math.round(t.f*10)/10}]};
