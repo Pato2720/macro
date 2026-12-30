@@ -1,4 +1,4 @@
-const CACHE = "macros-v45";
+const CACHE = "macros-v46";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {

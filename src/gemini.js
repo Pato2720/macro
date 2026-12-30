@@ -114,28 +114,35 @@ function errorText(e){
 }
 async function analyze(kind,text){
   if(!S.apiKey){openSettings(true);return}
-  R.loading=true;R.error="";renderReview();
-  const ac=new AbortController();R.abort=ac;
-  const prev=R.items.length?{platillo:R.name,items:R.items}:null;
-  const parts=[{text:buildPrompt(R.b64?"photo":"text",text,prev)}];
-  if(R.b64)parts.push({inlineData:{mimeType:"image/jpeg",data:R.b64}});
-  const t0=Date.now();R.status="";
-  const tick=setInterval(()=>{if(!R||R.abort!==ac){clearInterval(tick);return}const el=document.getElementById("aiSecs");if(el)el.textContent=Math.round((Date.now()-t0)/1000)+" s"},1000);
+  const rr=R;if(!rr)return;           // the review this answer belongs to, even if its sheet gets closed meanwhile
+  const shown=()=>R===rr;
+  rr.loading=true;rr.error="";if(shown())renderReview();
+  const ac=new AbortController();rr.abort=ac;
+  const prev=rr.items.length?{platillo:rr.name,items:rr.items}:null;
+  const parts=[{text:buildPrompt(rr.b64?"photo":"text",text,prev)}];
+  if(rr.b64)parts.push({inlineData:{mimeType:"image/jpeg",data:rr.b64}});
+  const t0=Date.now();rr.status="";rr.t0=t0;
+  const tick=setInterval(()=>{if(rr.abort!==ac){clearInterval(tick);return}const el=document.getElementById("aiSecs");if(el&&shown())el.textContent=Math.round((Date.now()-t0)/1000)+" s"},1000);
   try{
-    const out=await gemini(parts,ac.signal,msg=>{R.status=msg;const el=document.getElementById("aiStatus");if(el)el.textContent=msg});
-    if(!R||R.abort!==ac)return;
+    const out=await gemini(parts,ac.signal,msg=>{rr.status=msg;const el=document.getElementById("aiStatus");if(el&&shown())el.textContent=msg});
+    if(rr.abort!==ac)return;
     const n=normalize(out);
-    if(!prev||!R.nameTouched)R.name=n.name;
-    R.items=n.items;R.conf=n.conf;R.note=n.note;
-    if(!n.items.length&&!n.note)R.error="No identifiqué alimentos. Intenta otra foto o captura a mano.";
+    if(!prev||!rr.nameTouched)rr.name=n.name;
+    rr.items=n.items;rr.conf=n.conf;rr.note=n.note;
+    if(!n.items.length&&!n.note)rr.error="No identifiqué alimentos. Intenta otra foto o captura a mano.";
   }catch(e){
-    if(!R||R.abort!==ac||e.name==="AbortError")return;
-    R.error=errorText(e);
+    if(rr.abort!==ac||e.name==="AbortError")return;
+    rr.error=errorText(e);
   }
   clearInterval(tick);
-  R.loading=false;
+  rr.loading=false;
+  if(!shown()){
+    // finished while closed: it waits as a draft under +
+    if(DRAFT&&DRAFT.kind==="review"&&DRAFT.r===rr){hap("ok");toast(rr.error?"No se pudo analizar. Toca + para verlo":"Tu comida ya está analizada. Toca + para revisarla")}
+    return;
+  }
   // if you are typing a hint when the answer arrives, wait until you leave the field so the keyboard does not close on you
   const h=document.getElementById("rHint");
-  if(h&&document.activeElement===h){R.pendingRender=true;$("#snR").disabled=!R.items.length;return}
+  if(h&&document.activeElement===h){rr.pendingRender=true;$("#snR").disabled=!rr.items.length;return}
   renderReview();
 }

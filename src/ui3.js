@@ -1,6 +1,8 @@
 /* ---------- add food ---------- */
 function openAddSheet(){
+  const d=DRAFT;
   openSheet(`<h3 style="margin-top:2px">Registrar comida</h3><div class="muted" style="margin-bottom:12px">Se guarda en ${esc(dayLabel(S.date,true).toLowerCase())}.</div>
+  ${d?`<div class="draftrow"><button id="opDraft"><div class="badgeic" style="background:var(--yellow);color:#000">${d.kind==="review"&&d.r.loading?'<span class="spin dark"></span>':ic("pencil")}</div><div class="main"><div class="t1">Continuar registro</div><div class="t2">${esc(draftLabel(d))}</div></div>${ic("chevR","chev")}</button><button class="x" id="opDraftX" aria-label="Descartar">${ic("x")}</button></div>`:""}
   <div class="action-list">
     <button id="opPhoto"><div class="badgeic" style="background:var(--red);color:#fff">${ic("camera")}</div><div><div class="t1">Foto del plato</div><div class="t2">${ANDROID?"Abre la cámara directo":"La IA identifica y calcula todo"}</div></div></button>
     ${ANDROID?`<button id="opGallery"><div class="badgeic" style="background:var(--orange);color:#fff">${ic("image")}</div><div><div class="t1">Foto de la galería</div><div class="t2">Una foto que ya tomaste</div></div></button>`:""}
@@ -17,16 +19,20 @@ function openAddSheet(){
   $("#opFood").onclick=()=>{fsState={q:"",cat:""};openFoodSearch()};
   $("#opManual").onclick=()=>{openReview({});R.items=[blankItem()];renderReview()};
   $("#opCancel").onclick=closeSheet;
+  const od=$("#opDraft");if(od)od.onclick=resumeDraft;
+  const ox=$("#opDraftX");if(ox)ox.onclick=()=>{if(DRAFT&&DRAFT.r&&DRAFT.r.abort)DRAFT.r.abort.abort();DRAFT=null;openAddSheet();toast("Registro descartado")};
 }
 function blankItem(name){return{nombre:name||"",porcion:"",gramos:0,kcal:"",p:"",c:"",f:""}}
 /* On Android "cam" opens the camera directly (the system camera app, so no permission prompt) and "gal" the photo picker.
    On iPhone the file input already offers both. */
 function startScan(src){if(!S.apiKey){openKeySheet(true);return}const f=$("#file");f.value="";
   if(src==="cam")f.setAttribute("capture","environment");else f.removeAttribute("capture");f.click()}
-function openDescribe(){
-  openSheet(`<textarea class="field" id="tDesc" placeholder="Ej. 3 tacos de pastor con piña y un agua de horchata mediana"></textarea>
+function openDescribe(text){
+  let going=false;
+  openSheet(`<textarea class="field" id="tDesc" placeholder="Ej. 3 tacos de pastor con piña y un agua de horchata mediana">${esc(text||"")}</textarea>
   <div class="foot" style="padding:8px 4px 0">Entre más detalle (cantidades, tamaño, cómo se preparó), mejor el cálculo.</div>`,
-  {title:"Describir comida",right:"Calcular",onRight:()=>{const d=$("#tDesc").value.trim();if(!d){toast("Describe tu comida");return}if(!S.apiKey){openKeySheet(true);return}openReview({});analyze("text",d)}});
+  {title:"Describir comida",right:"Calcular",onRight:()=>{const d=$("#tDesc").value.trim();if(!d){toast("Describe tu comida");return}if(!S.apiKey){openKeySheet(true);return}going=true;openReview({});analyze("text",d)}});
+  setSheetCleanup(()=>{const t=$("#tDesc");const v=t?t.value.trim():"";if(!going&&v){DRAFT={kind:"desc",text:v};toast("Guardé lo que escribiste. Lo encuentras en +")}});
   setTimeout(()=>{const t=$("#tDesc");if(t)t.focus()},300);
 }
 $("#file").onchange=async e=>{
@@ -40,16 +46,43 @@ $("#file").onchange=async e=>{
 };
 /* after the photo: an optional note, then Analizar. The note goes to Gemini together with the photo,
    in the same single request, so it costs nothing extra and the first answer is already right */
-function openPhotoPrep(ph){
+function openPhotoPrep(ph,note0){
+  let going=false;
   openSheet(`<img class="preview" src="${esc(ph.preview)}" alt="">
   <div class="sec" style="margin-top:2px">¿Algo que la foto no muestre?</div>
-  <textarea class="field" id="pNote" rows="2" placeholder="Opcional. Ej. es refresco de dieta, sin aceite, eran 2 tortillas"></textarea>
+  <textarea class="field" id="pNote" rows="2" placeholder="Opcional. Ej. es refresco de dieta, sin aceite, eran 2 tortillas">${esc(note0||"")}</textarea>
   <button class="btn blue" id="pGo" style="margin-top:14px">${ic("sparkle")}Analizar</button>
   <div class="foot" style="padding:10px 4px 0">Si no hace falta, toca Analizar directamente.</div>`,
   {title:"Tu foto",left:"Cancelar",right:"Analizar",onRight:go});
-  function go(){const note=($("#pNote")?$("#pNote").value:"").trim();
+  function go(){const note=($("#pNote")?$("#pNote").value:"").trim();going=true;
     openReview({preview:ph.preview,b64:ph.b64});R.thumb=ph.thumb;analyze("photo",note)}
   $("#pGo").onclick=go;
+  setSheetCleanup(()=>{if(going)return;const t=$("#pNote");DRAFT={kind:"prep",ph,note:t?t.value.trim():""};toast("Guardé tu foto sin analizar. La encuentras en +")});
+}
+
+/* ---------- drafts: a record closed without saving can be picked up again from + ---------- */
+let DRAFT=null;   // {kind:"review",r} | {kind:"prep",ph,note} | {kind:"desc",text} | {kind:"portion",prod,opt}
+function keepReviewDraft(){
+  if(!R||R.saved)return;
+  if(R.editing){if(R.abort)R.abort.abort();return}          // editing an existing meal: closing just cancels
+  const has=R.loading||R.b64||R.items.some(i=>String(i.nombre).trim()||num(i.kcal));
+  if(!has)return;
+  DRAFT={kind:"review",r:R};
+  toast(R.loading?"Sigo analizando tu comida. Te aviso cuando esté":"Guardé tu registro sin terminar. Lo encuentras en +");
+}
+function draftLabel(d){
+  if(d.kind==="review"){const r=d.r;return r.loading?"Analizando tu comida…":r.error&&!r.items.length?"No se pudo analizar":(r.name||(r.items[0]&&r.items[0].nombre)||"Comida sin nombre")}
+  if(d.kind==="prep")return d.note?`Foto: “${d.note}”`:"Foto sin analizar";
+  if(d.kind==="desc")return `“${d.text}”`;
+  if(d.kind==="portion")return d.prod.name||"Producto";
+  return "Registro";
+}
+function resumeDraft(){
+  const d=DRAFT;if(!d)return;DRAFT=null;
+  if(d.kind==="review"){R=d.r;renderReview()}
+  else if(d.kind==="prep")openPhotoPrep(d.ph,d.note);
+  else if(d.kind==="desc")openDescribe(d.text);
+  else if(d.kind==="portion")openPortion(d.prod,d.opt);
 }
 
 /* ---------- review ---------- */
@@ -100,7 +133,7 @@ function renderReview(){
     if(!h&&!R.b64){toast("Escribe qué corregir");return}R.hintDraft="";analyze(R.b64?"photo":"text",h)};
   if(hint){hint.oninput=e=>{R.hintDraft=e.target.value};
     hint.onblur=()=>setTimeout(()=>{if(R&&R.pendingRender&&document.activeElement!==hint){R.pendingRender=false;renderReview()}},150);hint.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();redo.click()}}}
-  const del=$("#rDel");if(del)del.onclick=()=>{if(del.dataset.sure){S.day.entries=S.day.entries.filter(x=>x.id!==R.id);closeSheet();saveDay();toast("Registro eliminado")}else{del.dataset.sure="1";del.innerHTML=ic("trash")+"Toca otra vez para confirmar"}};
+  const del=$("#rDel");if(del)del.onclick=()=>{if(del.dataset.sure){R.saved=true;S.day.entries=S.day.entries.filter(x=>x.id!==R.id);closeSheet();saveDay();toast("Registro eliminado")}else{del.dataset.sure="1";del.innerHTML=ic("trash")+"Toca otra vez para confirmar"}};
 }
 function updTotals(){
   const t=totalsOf(R.items,R.mult);const el=$("#rTot");if(!el)return;
@@ -111,6 +144,7 @@ function saveReview(){
   const items=R.items.filter(i=>String(i.nombre).trim()||num(i.kcal)).map(i=>({nombre:String(i.nombre).trim()||"Alimento",porcion:i.porcion||"",gramos:num(i.gramos),kcal:num(i.kcal),p:num(i.p),c:num(i.c),f:num(i.f)}));
   if(!items.length){toast("Agrega al menos un alimento");return}
   const e={id:R.id,ts:R.ts,meal:R.meal,name:(R.name||"").trim()||items[0].nombre,items,mult:R.mult,thumb:R.thumb||"",conf:R.conf||""};
+  R.saved=true;if(DRAFT&&DRAFT.r===R)DRAFT=null;
   const ix=S.day.entries.findIndex(x=>x.id===e.id);
   if(ix>=0)S.day.entries[ix]=e;else S.day.entries.push(e);
   const wasEdit=R.editing;closeSheet();if(S.tab!=="hoy")S.tab="hoy";saveDay();hap("ok");toast(wasEdit?"Cambios guardados":"Comida registrada");

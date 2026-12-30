@@ -314,7 +314,8 @@ function closeSheet(){
   const sh=$("#sheet"),sc=$("#scrim");clearTimeout(sh._ht);sh.style.height="";
   if(document.activeElement&&sh.contains(document.activeElement))document.activeElement.blur();
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
-  sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
+  sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;
+  keepReviewDraft();R=null;
   lockPage(false);
 }
 /* While a sheet is open the page behind is pinned in place (iOS otherwise passes the scroll through to it). */

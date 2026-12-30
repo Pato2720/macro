@@ -161,7 +161,11 @@ function openNotFound(code,partial,offline){
 /* the nutrition table read by Gemini: one request, photo and instructions together */
 async function readLabel(code,im,partial){
   openSheet(`<div class="loading" style="justify-content:center;padding:40px 0"><div class="spin"></div>Leyendo la tabla…<span class="muted num" id="lbSecs" style="margin-left:6px"></span></div>`,{title:"Tabla nutrimental",left:"Cancelar",right:""});
-  const ac=new AbortController();setSheetCleanup(()=>ac.abort());
+  // closing does not stop it: the reading continues and waits under + when it is done
+  const ac=new AbortController();let visible=true;
+  setSheetCleanup(()=>{visible=false;toast("Sigo leyendo la tabla. Te aviso cuando esté")});
+  const finish=(prod)=>{if(visible){setSheetCleanup(null);openPortion(prod,{fresh:true})}
+    else{DRAFT={kind:"portion",prod,opt:{fresh:true}};hap("ok");toast("Ya leí la tabla. Toca + para continuar")}};
   const t0=Date.now(),tk=setInterval(()=>{const e=document.getElementById("lbSecs");if(e)e.textContent=Math.round((Date.now()-t0)/1000)+" s";else clearInterval(tk)},1000);
   const b64=draw(im,1400).toDataURL("image/jpeg",.85).split(",")[1];
   const prompt=`Lee la tabla nutrimental de la foto (puede decir "Información nutrimental", "Tabla nutrimental" o "Nutrition Facts"). Copia los números tal como están impresos, sin estimar.
@@ -171,16 +175,16 @@ p es proteína, c carbohidratos (hidratos de carbono disponibles), f grasa total
     const out=await gemini([{text:prompt},{inlineData:{mimeType:"image/jpeg",data:b64}}],ac.signal);
     clearInterval(tk);
     let j={};try{j=JSON.parse(out)}catch(e){const m=String(out).match(/\{[\s\S]*\}/);if(m)j=JSON.parse(m[0])}
-    if(j.legible===false||(!j.por100&&!j.porPorcion)){toast("No pude leer la tabla. Que salga completa y sin reflejos");openNotFound(code,partial,false);return}
+    if(j.legible===false||(!j.por100&&!j.porPorcion)){toast("No pude leer la tabla. Que salga completa y sin reflejos");if(visible){setSheetCleanup(null);openNotFound(code,partial,false)}return}
     const serving=num(j.porcion)||null;
     let per100=j.por100&&num(j.por100.kcal)?j.por100:null;
     if(!per100&&j.porPorcion&&serving){const k=100/serving;per100={kcal:num(j.porPorcion.kcal)*k,p:num(j.porPorcion.p)*k,c:num(j.porPorcion.c)*k,f:num(j.porPorcion.f)*k}}
-    if(!per100){toast("La tabla no dice el tamaño de la porción. Captúralo a mano");openManualProduct(code,partial);return}
+    if(!per100){toast("La tabla no dice el tamaño de la porción. Captúralo a mano");if(visible){setSheetCleanup(null);openManualProduct(code,partial)}return}
     const prod={code,name:String(j.nombre||"").trim()||(partial&&partial.name)||"",brand:String(j.marca||"").trim()||(partial&&partial.brand)||"",
       unit:j.unidad==="ml"?"ml":"g",per100:{kcal:num(per100.kcal),p:num(per100.p),c:num(per100.c),f:num(per100.f)},
       serving,servingLabel:serving?`${r0(serving)} ${j.unidad==="ml"?"ml":"g"}`:"",pack:num(j.contenido)||(partial&&partial.pack)||null,src:"etiqueta"};
-    openPortion(prod,{fresh:true});
-  }catch(e){clearInterval(tk);if(e.name==="AbortError")return;toast(errorText(e));openNotFound(code,partial,false)}
+    finish(prod);
+  }catch(e){clearInterval(tk);if(e.name==="AbortError")return;toast(errorText(e));if(visible){setSheetCleanup(null);openNotFound(code,partial,false)}}
 }
 function openManualProduct(code,partial){
   const p=partial||{};
@@ -255,6 +259,12 @@ function openPortion(prod,opt){
   bindSeg("ppMeal",v=>{st.meal=v});
   const nm=$("#ppName");if(nm)nm.oninput=()=>{st.name=nm.value};
   upd();
+  let leaving=false;
+  const lt=$("#snL");if(lt){const f=lt.onclick;lt.onclick=()=>{leaving=true;f()}}
+  setSheetCleanup(()=>{if(leaving||st.saved)return;
+    if(nm)prod.name=(st.name||"").trim()||prod.name;
+    DRAFT={kind:"portion",prod,opt:{...opt,mode:st.mode,amt:st.mode==="peso"?undefined:st.amt,grams:st.mode==="peso"?st.amt:undefined,meal:st.meal}};
+    toast("Guardé tu registro sin terminar. Lo encuentras en +")});
   async function save(){
     if(!(st.amt>0)){toast("Escribe cuánto comiste");return}
     const name=(st.name||"").trim()||prod.name||"Producto";
@@ -266,6 +276,7 @@ function openPortion(prod,opt){
     const label=prod.brand&&!name.toLowerCase().includes(prod.brand.toLowerCase())?`${name} · ${prod.brand}`:name;
     const e={id:uid(),ts:Date.now(),meal:st.meal,name:label,mult:1,thumb:"",conf:"",
       items:[{nombre:label,porcion,gramos:r0(g),kcal:r0(t.kcal),p:Math.round(t.p*10)/10,c:Math.round(t.c*10)/10,f:Math.round(t.f*10)/10}]};
+    st.saved=true;if(DRAFT&&DRAFT.prod===prod)DRAFT=null;
     S.day.entries.push(e);closeSheet();if(S.tab!=="hoy")S.tab="hoy";saveDay();hap("ok");toast("Comida registrada");
   }
 }
