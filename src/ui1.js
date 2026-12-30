@@ -96,12 +96,8 @@ function ringArc(cx,r,frac,color,w,key){
   if(f<=0.001){delete prevArc[key];delete prevArc[key+"o"];return track}
   let out=track+arc(C*Math.min(f,1),key);
   if(f>1){
-    // over the goal: a second lap in a darker shade, so you can see how much extra it is,
-    // with a soft shadow only just past its tip (like Apple Fitness)
-    const o=Math.min(f-1,1),len=C*o,deg=360*o;
-    const tip=Math.min(len,w*1.4),tipDeg=tip/C*360,off=(w*0.45)/C*360;
-    out+=`<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="${w*0.9}" stroke-linecap="round" stroke-dasharray="${tip} ${C}" transform="rotate(${-90+deg-tipDeg+off} ${cx} ${cx})" style="filter:blur(${Math.max(1,w*0.12)}px)"/>`;
-    out+=arc(len,key+"o",darkenHex(color,.42));
+    // over the goal: a second lap in a darker shade shows how much extra it is
+    out+=arc(C*Math.min(f-1,1),key+"o",darkenHex(color,.42));
   }else delete prevArc[key+"o"];
   return out;
 }
