@@ -8,7 +8,9 @@
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- No CAMERA permission on purpose: the system camera app takes the photo, so no permission prompt is needed. -->
+    <!-- Camera: for the live barcode scanner. Android asks once, the first time you open it. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />

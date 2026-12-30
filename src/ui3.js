@@ -4,6 +4,7 @@ function openAddSheet(){
   <div class="action-list">
     <button id="opPhoto"><div class="badgeic" style="background:var(--red);color:#fff">${ic("camera")}</div><div><div class="t1">Foto del plato</div><div class="t2">${ANDROID?"Abre la cámara directo":"La IA identifica y calcula todo"}</div></div></button>
     ${ANDROID?`<button id="opGallery"><div class="badgeic" style="background:var(--orange);color:#fff">${ic("image")}</div><div><div class="t1">Foto de la galería</div><div class="t2">Una foto que ya tomaste</div></div></button>`:""}
+    <button id="opBarcode"><div class="badgeic" style="background:var(--blue);color:#fff">${ic("barcode")}</div><div><div class="t1">Código de barras</div><div class="t2">Productos empacados</div></div></button>
     <button id="opText"><div class="badgeic" style="background:var(--purple);color:#fff">${ic("text")}</div><div><div class="t1">Describir lo que comí</div><div class="t2">Ej. “3 tacos al pastor y un agua”</div></div></button>
     <button id="opManual"><div class="badgeic" style="background:#636366;color:#fff">${ic("pencil")}</div><div><div class="t1">Capturar a mano</div><div class="t2">Escribe calorías y macros</div></div></button>
   </div>
@@ -11,6 +12,7 @@ function openAddSheet(){
   $("#opPhoto").onclick=()=>{closeSheet();startScan(ANDROID?"cam":"")};
   const og=$("#opGallery");if(og)og.onclick=()=>{closeSheet();startScan("gal")};
   $("#opText").onclick=openDescribe;
+  $("#opBarcode").onclick=openBarcode;
   $("#opManual").onclick=()=>{openReview({});R.items=[blankItem()];renderReview()};
   $("#opCancel").onclick=closeSheet;
 }

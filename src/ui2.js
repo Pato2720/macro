@@ -285,7 +285,11 @@ function openNoNewData(prev){
 /* ---------- sheets ---------- */
 let sheetIsOpen=false,sheetLocked=false;
 function sheetOpen(){return sheetIsOpen}
+let sheetCleanup=null;
+function setSheetCleanup(f){sheetCleanup=f}
+function runSheetCleanup(){if(sheetCleanup){const f=sheetCleanup;sheetCleanup=null;try{f()}catch(e){}}}
 function openSheet(html,nav){
+  runSheetCleanup();
   const head=nav?`${nav.locked?"":`<div class="grab"></div>`}<div class="snav"><button class="l" id="snL" ${nav.left===""?'style="visibility:hidden" tabindex="-1"':""}>${nav.left===""?"&nbsp;":(nav.left||"Cancelar")}</button><div class="c">${nav.title||""}</div><button class="r" id="snR" ${nav.rightDisabled?"disabled":""}>${nav.right||""}</button></div>`:`<div class="grab"></div>`;
   sheetLocked=!!(nav&&nav.locked);
   // sheets with text fields open tall, so the field sits above where the keyboard will appear and iOS
@@ -296,6 +300,7 @@ function openSheet(html,nav){
   if(nav){$("#snL").onclick=nav.onLeft||closeSheet;if(nav.onRight)$("#snR").onclick=nav.onRight}
 }
 function closeSheet(){
+  runSheetCleanup();
   const sh=$("#sheet"),sc=$("#scrim");
   sh.style.transition="";sh.style.transform="";sc.style.transition="";sc.style.opacity="";
   sc.classList.remove("on");sh.classList.remove("on");sheetIsOpen=false;sheetLocked=false;if(R&&R.abort)R.abort.abort();R=null;
