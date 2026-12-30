@@ -14,7 +14,7 @@ function openAddSheet(){
   <button class="btn gray" style="margin-top:12px" id="opCancel">Cancelar</button>`);
   $("#opPhoto").onclick=()=>{closeSheet();startScan(ANDROID?"cam":"")};
   const og=$("#opGallery");if(og)og.onclick=()=>{closeSheet();startScan("gal")};
-  $("#opText").onclick=openDescribe;
+  $("#opText").onclick=()=>openDescribe();
   $("#opBarcode").onclick=openBarcode;
   $("#opFood").onclick=()=>{fsState={q:"",cat:""};openFoodSearch()};
   $("#opManual").onclick=()=>{openReview({});R.items=[blankItem()];renderReview()};
@@ -32,7 +32,7 @@ function openDescribe(text){
   openSheet(`<textarea class="field" id="tDesc" placeholder="Ej. 3 tacos de pastor con piña y un agua de horchata mediana">${esc(text||"")}</textarea>
   <div class="foot" style="padding:8px 4px 0">Entre más detalle (cantidades, tamaño, cómo se preparó), mejor el cálculo.</div>`,
   {title:"Describir comida",right:"Calcular",onRight:()=>{const d=$("#tDesc").value.trim();if(!d){toast("Describe tu comida");return}if(!S.apiKey){openKeySheet(true);return}going=true;openReview({});analyze("text",d)}});
-  setSheetCleanup(()=>{const t=$("#tDesc");const v=t?t.value.trim():"";if(!going&&v){DRAFT={kind:"desc",text:v};toast("Guardé lo que escribiste. Lo encuentras en +")}});
+  setSheetCleanup(()=>{const t=$("#tDesc");const v=t?t.value.trim():"";if(!going&&v)DRAFT={kind:"desc",text:v};});
   setTimeout(()=>{const t=$("#tDesc");if(t)t.focus()},300);
 }
 $("#file").onchange=async e=>{
