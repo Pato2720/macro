@@ -60,6 +60,8 @@ function openPhotoPrep(ph,note0){
   setSheetCleanup(()=>{if(going)return;const t=$("#pNote");DRAFT={kind:"prep",ph,note:t?t.value.trim():""};toast("Guardé tu foto sin analizar. La encuentras en +")});
 }
 
+function fmtMult(v){return Number.isInteger(v)?String(v):String(Math.round(v*100)/100)}
+function multTxt(v){return v===1?"porción":"porciones"}
 /* ---------- drafts: a record closed without saving can be picked up again from + ---------- */
 let DRAFT=null;   // {kind:"review",r} | {kind:"prep",ph,note} | {kind:"desc",text} | {kind:"portion",prod,opt}
 function keepReviewDraft(){
@@ -110,7 +112,8 @@ function renderReview(){
     <div class="nums">${[["kcal","Kcal","--red"],["p","Prot","--green"],["c","Carb","--orange"],["f","Grasa","--purple"]].map(([f,l,c])=>`<label style="color:var(${c})">${l}<input inputmode="decimal" data-f="${f}" value="${i[f]||""}"></label>`).join("")}</div></div>`).join("")}</div>
   ${R.loading?"":`<button class="addrow" id="rAdd">${ic("plus")}Agregar alimento</button>`}
   <div class="sec">Porción que comiste</div>
-  ${segHTML("rMult",[[.5,"½"],[1,"Completa"],[1.5,"1½"],[2,"Doble"]],R.mult)}
+  <div class="amtrow"><button class="step" id="rMinus" aria-label="Menos">${ic("minus")}</button><input class="field num" id="rMultIn" inputmode="decimal" value="${fmtMult(R.mult)}"><span class="unit" id="rMultTxt">${multTxt(R.mult)}</span><button class="step" id="rPlus" aria-label="Más">${ic("plus")}</button></div>
+  <div class="chips mini" id="rMultQ">${[[.5,"½"],[1,"1"],[1.5,"1½"],[2,"2"],[3,"3"],[4,"4"]].map(([v,l])=>`<button data-v="${v}" class="${+v===+R.mult?"on":""}">${l}</button>`).join("")}</div>
   <div class="totals" id="rTot" style="margin-top:12px"></div>
   ${R.editing?`<button class="btn gray danger" style="margin-top:18px" id="rDel">${ic("trash")}Eliminar registro</button>`:""}`;
   openSheet(html,{title:R.editing?"Editar comida":"Revisa tu comida",right:R.editing?"Guardar":"Registrar",rightDisabled:R.loading||!R.items.length,onRight:saveReview});
@@ -118,7 +121,15 @@ function renderReview(){
   updTotals();
   $("#rName").oninput=e=>{R.name=e.target.value;R.nameTouched=true};
   bindSeg("rMeal",v=>{R.meal=v});
-  bindSeg("rMult",v=>{R.mult=+v;updTotals()});
+  // how many of these you ate: any amount, by halves with − and +, or typed
+  const setMult=(v,from)=>{v=Math.round(Math.max(0.25,Math.min(50,v))*100)/100;const old=R.mult;R.mult=v;
+    const inp=$("#rMultIn");if(from!=="input")inp.value=fmtMult(v);$("#rMultTxt").textContent=multTxt(v);
+    document.querySelectorAll("#rMultQ button").forEach(b=>b.classList.toggle("on",+b.dataset.v===v));updTotals(old)};
+  $("#rMinus").onclick=()=>{setMult(R.mult>1?R.mult-0.5:R.mult-0.25);hap()};
+  $("#rPlus").onclick=()=>{setMult(R.mult<1?R.mult+0.25:R.mult+0.5);hap()};
+  $("#rMultIn").oninput=e=>{const v=num(e.target.value.replace(",","."));if(v>0)setMult(v,"input")};
+  $("#rMultIn").onblur=e=>{e.target.value=fmtMult(R.mult)};
+  document.querySelectorAll("#rMultQ button").forEach(b=>b.onclick=()=>{setMult(+b.dataset.v);hap()});
   $("#rItems").oninput=e=>{const el=e.target,card=el.closest(".item");if(!card)return;R.items[+card.dataset.ix][el.dataset.f]=el.value;updTotals();$("#snR").disabled=!R.items.length};
   $("#rItems").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;R.items.splice(+b.dataset.del,1);renderReview()};
   const add=$("#rAdd");if(add)add.onclick=()=>{R.items.push(blankItem());renderReview();const ins=document.querySelectorAll('#rItems [data-f="nombre"]');if(ins.length)ins[ins.length-1].focus()};

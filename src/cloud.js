@@ -25,7 +25,7 @@ async function ghPut(path,text){
     }catch(e){if((e.status===409||e.status===422)&&i===0){sha=await ghSha(path);continue}throw e}
   }
 }
-function settingsPayload(){return{app:"macros",tipo:"ajustes",guardado:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights||[],addBurn:S.addBurn,weight:S.weight}}
+function settingsPayload(){return{app:"macros",tipo:"ajustes",guardado:new Date().toISOString(),goals:S.goals,profile:S.profile,weights:S.weights||[],addBurn:S.addBurn,carry:!!S.carry,weight:S.weight}}
 async function backupNow(full){
   if(ANDROID)return driveBackup();
   if(!ghReady())return{ok:false,reason:"nogh"};
@@ -94,6 +94,7 @@ function applySettingsData(data){
   if(data.profile&&(!S.profile||!S.profile.done))S.profile=data.profile;
   if(Array.isArray(data.weights)){const m={};[...(data.weights||[]),...(S.weights||[])].forEach(w=>{m[w.d]=w});S.weights=Object.values(m).sort((a,b)=>a.d.localeCompare(b.d))}
   if(typeof data.addBurn==="boolean")S.addBurn=data.addBurn;
+  if(typeof data.carry==="boolean")S.carry=data.carry;
   if(data.weight&&!S.weight)S.weight=data.weight;
 }
 /* any MasterFit backup (full file, export or a month from GitHub): days are merged, nothing local is lost */

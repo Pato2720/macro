@@ -16,7 +16,7 @@ async function boot(){
     if(Math.hypot(t.clientX-s.x,t.clientY-s.y)>16)return;e.preventDefault();activate(s.b)},{passive:false});
   tb.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>activate(b)));
   const s=await DB.get("settings");
-  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.noThink=s.noThink||{};S.weight=num(s.weight);S.gh=s.gh||null;S.hc=s.hc||null;S.drive=s.drive||null;S.profile=s.profile||null;S.weights=s.weights||[]}
+  if(s){if(s.goals)S.goals={...DEFAULT_GOALS,...s.goals};S.apiKey=s.apiKey||"";S.model=s.model||"";S.addBurn=s.addBurn===true;S.carry=s.carry===true;S.noThink=s.noThink||{};S.weight=num(s.weight);S.gh=s.gh||null;S.hc=s.hc||null;S.drive=s.drive||null;S.profile=s.profile||null;S.weights=s.weights||[]}
   await loadCloudState();
   await loadDay();
   syncHealth(true);
@@ -26,14 +26,14 @@ async function boot(){
   if(ANDROID)androidBoot();
   if(ghReady()&&!ANDROID){setTimeout(()=>checkRestoreOffer(false),1500);if(cloud.dirty.length||cloud.settingsDirty||!cloud.last||Date.now()-cloud.last>864e5)scheduleBackup(8000)}
 }
-function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights,noThink:S.noThink||{},hc:S.hc||null,drive:S.drive||null,upd:S.upd||null})}
+function saveSettings(){return DB.set("settings",{goals:S.goals,apiKey:S.apiKey,model:S.model,addBurn:S.addBurn,carry:!!S.carry,weight:S.weight,gh:S.gh,profile:S.profile,weights:S.weights,noThink:S.noThink||{},hc:S.hc||null,drive:S.drive||null,upd:S.upd||null})}
 function weekOf(d){const x=startOfDay(d);const dow=(x.getDay()+6)%7;const mon=addDays(x,-dow);return [...Array(7)].map((_,i)=>addDays(mon,i))}
 async function loadDay(){
   const k=keyOf(S.date);
   const d=await DB.get(k);
   S.day=d?{...d,entries:Array.isArray(d.entries)?d.entries:[]}:{entries:[]};
   S.week[k]=S.day;
-  for(const wd of weekOf(S.date)){const kk=keyOf(wd);if(!(kk in S.week)&&wd<=new Date()){const dd=await DB.get(kk);S.week[kk]=dd?{...dd,entries:dd.entries||[]}:{entries:[]}}}
+  for(const wd of [addDays(S.date,-1),...weekOf(S.date)]){const kk=keyOf(wd);if(!(kk in S.week)&&wd<=new Date()){const dd=await DB.get(kk);S.week[kk]=dd?{...dd,entries:dd.entries||[]}:{entries:[]}}}
   render();
 }
 async function saveDay(){
@@ -50,7 +50,16 @@ function burnedOf(day){
   const manual=((day&&day.workouts)||[]).filter(w=>w.source!=="salud").reduce((a,w)=>a+num(w.kcal),0);
   return active+manual;
 }
-function targetOf(day){return S.goals.kcal+(S.addBurn?burnedOf(day):0)}
+/* day goal: base goal, plus active calories if that option is on, minus yesterday's surplus if "pasar excedente" is on.
+   Only one day carries (no snowball) and the goal never drops below the safe floor (1,200 kcal, 1,500 for men). */
+function baseTargetOf(day){return S.goals.kcal+(S.addBurn?burnedOf(day):0)}
+function kcalFloor(){return S.profile&&S.profile.sex==="h"?1500:1200}
+function carryOf(k){
+  if(!S.carry||!k)return 0;
+  const prev=S.week[keyOf(addDays(dateOfKey(k),-1))];if(!prev||!(prev.entries||[]).length)return 0;
+  return Math.max(0,Math.round(dayTotals(prev).kcal-baseTargetOf(prev)));
+}
+function targetOf(day,k){const base=baseTargetOf(day),c=carryOf(k);return c?Math.max(Math.min(base,kcalFloor()),base-c):base}
 function render(){
   document.querySelectorAll(".tab[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===S.tab));
   const v=$("#view");
@@ -81,7 +90,7 @@ function weekStrip(){
   return `<div class="week"><button class="nav" id="wPrev" aria-label="Semana anterior">${ic("chevL")}</button>
   ${days.map(d=>{const k=keyOf(d),day=S.week[k],fut=d>today;const t=day?dayTotals(day):{kcal:0,p:0};const b=day?burnedOf(day):0;
     const L=d.toLocaleDateString("es-MX",{weekday:"narrow"}).toUpperCase();
-    const rings=fut?[0,0,0]:[t.kcal/(targetOf(day)||1),t.p/(S.goals.p||1),b/(S.goals.move||1)];
+    const rings=fut?[0,0,0]:[t.kcal/(targetOf(day,k)||1),t.p/(S.goals.p||1),b/(S.goals.move||1)];
     return `<button class="wd ${k===keyOf(S.date)?"sel":""} ${isToday(d)?"today":""} ${fut?"future":""}" data-t="${d.getTime()}"><span class="l">${L}</span>${ringsSVG(34,[{frac:rings[0],color:css("--red")},{frac:rings[1],color:css("--green")},{frac:rings[2],color:css("--cyan")}],"w"+k)}</button>`}).join("")}
   <button class="nav" id="wNext" aria-label="Semana siguiente" ${canNext?"":"disabled"}>${ic("chevR")}</button></div>`;
 }
@@ -97,21 +106,28 @@ function installBanner(){
   return `<div class="banner">${ic("info")}<div>Para usarla como app: en Safari toca <b>Compartir</b> y luego <b>Agregar a pantalla de inicio</b>.</div><button class="x" id="hintX" aria-label="Cerrar">${ic("x")}</button></div>`;
 }
 function viewHoy(){
-  const t=dayTotals(S.day),g=S.goals,burned=burnedOf(S.day),target=targetOf(S.day),left=target-t.kcal;
+  const t=dayTotals(S.day),g=S.goals,burned=burnedOf(S.day),target=targetOf(S.day,keyOf(S.date)),left=target-t.kcal;
   const red=css("--red"),green=css("--green"),cyan=css("--cyan");
   const rings=ringsSVG(148,[{frac:t.kcal/(target||1),color:red},{frac:t.p/(g.p||1),color:green},{frac:burned/(g.move||1),color:cyan}],"main");
   const macro=(k,n,c)=>`<div class="row3"><div class="t"><b style="font-weight:600">${n}</b><span>${cnt("m"+k,t[k])} / ${fmt(g[k])} g</span></div><div class="bar" style="background:color-mix(in srgb,var(${c}) 22%,transparent)"><i data-bar="${k}" data-to="${Math.min(100,t[k]/(g[k]||1)*100)}" style="width:${prevBar[k]??0}%;background:var(${c})"></i></div></div>`;
-  const byMeal={};(S.day.entries||[]).forEach(e=>{(byMeal[e.meal]=byMeal[e.meal]||[]).push(e)});
+  // meals in the order you ate them: consecutive entries of the same meal form one block, each with its time
   const any=(S.day.entries||[]).length;
-  const meals=any?MEALS.filter(([k])=>byMeal[k]).map(([k,n,c])=>{
-    const list=byMeal[k].sort((a,b)=>a.ts-b.ts);const kc=list.reduce((a,e)=>a+totalsOf(e.items,e.mult).kcal,0);
-    return `<div class="list icons"><div class="row grouphead"><div class="main"><div class="t1">${n}</div></div><div class="side num">${fmt(kc)} kcal</div></div>
-    ${list.map(e=>{const tt=totalsOf(e.items,e.mult);return `<button class="row" data-entry="${esc(e.id)}">${e.thumb?`<img class="thumb" src="${esc(e.thumb)}" alt="">`:`<div class="badgeic" style="background:color-mix(in srgb,var(${c}) 20%,transparent);color:var(${c})">${ic(k)}</div>`}
-      <div class="main"><div class="t1">${esc(e.name||"Comida")}</div><div class="t2 num">P ${r0(tt.p)} · C ${r0(tt.c)} · G ${r0(tt.f)}</div></div><div class="val">${fmt(tt.kcal)} <small>kcal</small></div>${ic("chevR","chev")}</button>`}).join("")}</div>`}).join("")
+  const hhmm=ts=>{const d=new Date(ts);let h=d.getHours();const ap=h<12?"am":"pm";h=h%12||12;return `${h}:${String(d.getMinutes()).padStart(2,"0")} ${ap}`};
+  const blocks=[];(S.day.entries||[]).slice().sort((a,b)=>a.ts-b.ts).forEach(e=>{const b=blocks[blocks.length-1];if(b&&b.meal===e.meal)b.list.push(e);else blocks.push({meal:e.meal,list:[e]})});
+  const meals=any?`<div class="timeline">${blocks.map(bk=>{
+    const m=MEALS.find(x=>x[0]===bk.meal)||MEALS[3],[k,n,c]=m;
+    const kc=bk.list.reduce((a,e)=>a+totalsOf(e.items,e.mult).kcal,0);
+    const t0=hhmm(bk.list[0].ts),t1=hhmm(bk.list[bk.list.length-1].ts);
+    return `<div class="tblock" style="--mc:var(${c})"><div class="tdot">${ic(k)}</div><div class="list icons">
+      <div class="row grouphead"><div class="main"><div class="t1">${n}</div><div class="t2 num">${t0===t1?t0:`${t0} – ${t1}`}</div></div><div class="side num">${fmt(kc)} kcal</div></div>
+      ${bk.list.map(e=>{const tt=totalsOf(e.items,e.mult);return `<button class="row" data-entry="${esc(e.id)}">${e.thumb?`<img class="thumb" src="${esc(e.thumb)}" alt="">`:`<div class="badgeic" style="background:color-mix(in srgb,var(${c}) 20%,transparent);color:var(${c})">${ic(k)}</div>`}
+        <div class="main"><div class="t1">${esc(e.name||"Comida")}${e.mult&&e.mult!==1?` <span class="xmult">× ${fmtMult(e.mult)}</span>`:""}</div><div class="t2 num">P ${r0(tt.p)} · C ${r0(tt.c)} · G ${r0(tt.f)}</div></div><div class="val">${fmt(tt.kcal)} <small>kcal</small><div class="tm">${hhmm(e.ts)}</div></div>${ic("chevR","chev")}</button>`}).join("")}</div></div>`}).join("")}</div>`
     :`<div class="card empty"><div class="hero">${ic("camera")}</div><div class="t">${isToday(S.date)?"Aún no registras comidas hoy":"Sin comidas este día"}</div><div class="d">Toma una foto de tu plato y la IA calcula las calorías y los macros por ti.</div><button class="btn primary" id="emptyScan">${ic("camera")}Escanear comida</button></div>`;
   const ws=(S.day.workouts||[]);
   const goal=S.profile&&S.profile.done?S.profile.goal:"";
   const leftLbl=goal==="ganar"?(left>0?"Te faltan para tu meta":"Superaste tu meta por"):(left>=0?"Te quedan":"Te pasaste por");
+  const carried=baseTargetOf(S.day)-target;
+  const carryNote=carried>0?`<div class="hint carry">${ic("info")}<span>Tu meta de hoy baja <b>${fmt(carried)} kcal</b> por lo que te pasaste ayer.</span></div>`:"";
   const pLeft=g.p-t.p;
   const hint=(S.day.entries||[]).length&&pLeft>5&&isToday(S.date)?`<div class="hint">${ic("info")}<span>Te faltan <b>${fmt(pLeft)} g de proteína</b> para tu meta de hoy.</span></div>`:"";
   return `${headDate("Resumen","",true)}${installBanner()}${weekStrip()}<div class="dz">
@@ -122,7 +138,7 @@ function viewHoy(){
       <div><div class="k">Activas</div><div class="v" style="color:var(--cyan)">${cnt("brn",burned)}/${fmt(g.move)}<small> KCAL</small></div></div>
     </div></div>
     <div class="remain"><span>${leftLbl}</span><b>${cnt("left",Math.abs(left))} kcal</b></div>
-    ${hint}
+    ${hint}${carryNote}
   </div>
   <div class="card bars">${macro("p","Proteína","--green")}${macro("c","Carbohidratos","--orange")}${macro("f","Grasa","--purple")}</div>
   <div class="h2">Comidas${any?`<button class="link" id="addMeal">Agregar</button>`:""}</div>
@@ -218,6 +234,7 @@ function viewAjustes(){
   <div class="foot" id="gSum"></div>
   <div class="list" style="margin-top:12px">
     <label class="row"><div class="main"><div class="t1">Sumar activas a la meta</div><div class="t2 wrap">Si quemas 400, ese día puedes comer 400 más</div></div><span class="switch"><input type="checkbox" id="gBurn" ${S.addBurn?"checked":""}><i></i></span></label>
+    <label class="row"><div class="main"><div class="t1">Pasar excedente al día siguiente</div><div class="t2 wrap">Si te pasas 300 kcal, al otro día tu meta baja 300. Nunca baja de ${fmt(kcalFloor())} kcal</div></div><span class="switch"><input type="checkbox" id="gCarry" ${S.carry?"checked":""}><i></i></span></label>
   </div>
   <div class="sec">Conexiones</div>
   <div class="list icons">
@@ -265,6 +282,7 @@ function bindView(){
     let tm;const save=()=>{clearTimeout(tm);tm=setTimeout(async()=>{S.goals={kcal:num($("#gK").value)||DEFAULT_GOALS.kcal,p:num($("#gP").value),c:num($("#gC").value),f:num($("#gF").value),move:num($("#gM").value)||DEFAULT_GOALS.move};await saveSettings();markSettingsDirty()},400)};
     ["gK","gP","gC","gF","gM"].forEach(id=>{const el=document.getElementById(id);el.oninput=()=>{sum();save()};el.onfocus=()=>el.select()});sum();
     $("#gBurn").onchange=async e=>{S.addBurn=e.target.checked;await saveSettings();markSettingsDirty()};
+    $("#gCarry").onchange=async e=>{S.carry=e.target.checked;await saveSettings();markSettingsDirty();toast(S.carry?"Lo que te pases se descuenta al día siguiente":"Cada día empieza con tu meta completa")};
     on("pEdit",()=>openOnboarding(!!(S.profile&&S.profile.done)));on("pWeight",openWeightSheet);on("bCloud",openCloudSheet);
     on("sKey",()=>openKeySheet(false));on("sWatch",openHealthSetup);
     on("bExport",exportBackup);if(ANDROID)bindAndroidSettings();on("bImport",()=>{$("#importFile").value="";$("#importFile").click()});
@@ -296,6 +314,9 @@ function openSheet(html,nav){
   const sh=$("#sheet"),wasOpen=sheetIsOpen&&sh.classList.contains("on");
   const h0=wasOpen?sh.getBoundingClientRect().height:0;
   sh.classList.remove("tall");sh.classList.toggle("full",!!(nav&&nav.full));
+  // switching from one menu to another: close the keyboard together with it and crossfade, instead of a fresh slide-in
+  if(wasOpen&&document.activeElement&&sh.contains(document.activeElement))document.activeElement.blur();
+  $("#sheetBody").classList.toggle("swap",wasOpen);
   $("#sheetBody").innerHTML=head+html;
   if(wasOpen&&!REDUCE){
     sh.style.height="";const h1=sh.getBoundingClientRect().height;
