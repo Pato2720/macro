@@ -446,6 +446,11 @@ html.pagelock{min-height:calc(100vh + 1px);min-height:calc(100lvh + 1px)}
 .draftrow>button:first-child:active{transform:scale(.98)}
 .spin.dark{border-color:rgba(0,0,0,.25);border-top-color:#000;width:16px;height:16px}
 
+/* web version: the whole screen gets rounded corners, above everything (menus included) and without catching taps */
+:root{--corner:44px}
+html.web::after{content:"";position:fixed;inset:0;border-radius:var(--corner);box-shadow:0 0 0 60px #000;pointer-events:none;z-index:1000}
+@media (min-width:700px){:root{--corner:22px}}
+
 </style>
 </head>
 <body class="booting">
@@ -627,6 +632,7 @@ const ANDROID=!!(CAPX&&typeof CAPX.getPlatform==="function"&&CAPX.getPlatform()=
 const plug=n=>ANDROID&&window.capacitorExports?capacitorExports.registerPlugin(n):null;
 const HC=plug("Salud"),FILES=plug("Respaldo"),APPN=plug("App"),HAPT=plug("Haptics");
 const APP_VERSION=window.MF_VERSION||"dev";
+if(!ANDROID)document.documentElement.classList.add("web");   // web/iPhone only: rounded screen corners (see style.css)
 const TXT=ANDROID?{dev:"teléfono",watch:"reloj",watchCap:"Reloj",source:"Health Connect",pill:"Reloj"}
                  :{dev:"iPhone",watch:"Apple Watch",watchCap:"Apple Watch",source:"Apple Watch",pill:"Watch"};
 function hap(kind){if(!HAPT)return;try{(kind==="ok"?HAPT.notification({type:"SUCCESS"}):HAPT.impact({style:"LIGHT"})).catch(()=>{})}catch(e){}}

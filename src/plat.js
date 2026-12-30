@@ -7,6 +7,7 @@ const ANDROID=!!(CAPX&&typeof CAPX.getPlatform==="function"&&CAPX.getPlatform()=
 const plug=n=>ANDROID&&window.capacitorExports?capacitorExports.registerPlugin(n):null;
 const HC=plug("Salud"),FILES=plug("Respaldo"),APPN=plug("App"),HAPT=plug("Haptics");
 const APP_VERSION=window.MF_VERSION||"dev";
+if(!ANDROID)document.documentElement.classList.add("web");   // web/iPhone only: rounded screen corners (see style.css)
 const TXT=ANDROID?{dev:"teléfono",watch:"reloj",watchCap:"Reloj",source:"Health Connect",pill:"Reloj"}
                  :{dev:"iPhone",watch:"Apple Watch",watchCap:"Apple Watch",source:"Apple Watch",pill:"Watch"};
 function hap(kind){if(!HAPT)return;try{(kind==="ok"?HAPT.notification({type:"SUCCESS"}):HAPT.impact({style:"LIGHT"})).catch(()=>{})}catch(e){}}
