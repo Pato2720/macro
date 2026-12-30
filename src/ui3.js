@@ -32,9 +32,21 @@ $("#file").onchange=async e=>{
   const dataUrl=big.toDataURL("image/jpeg",.82);
   const thumb=squareThumb(loaded.im,140);
   URL.revokeObjectURL(loaded.u);
-  openReview({preview:dataUrl,b64:dataUrl.split(",")[1]});R.thumb=thumb;
-  analyze("photo","");
+  openPhotoPrep({preview:dataUrl,b64:dataUrl.split(",")[1],thumb});
 };
+/* after the photo: an optional note, then Analizar. The note goes to Gemini together with the photo,
+   in the same single request, so it costs nothing extra and the first answer is already right */
+function openPhotoPrep(ph){
+  openSheet(`<img class="preview" src="${esc(ph.preview)}" alt="">
+  <div class="sec" style="margin-top:2px">¿Algo que la foto no muestre?</div>
+  <textarea class="field" id="pNote" rows="2" placeholder="Opcional. Ej. es refresco de dieta, sin aceite, eran 2 tortillas"></textarea>
+  <button class="btn blue" id="pGo" style="margin-top:14px">${ic("sparkle")}Analizar</button>
+  <div class="foot" style="padding:10px 4px 0">Si no hace falta, toca Analizar directamente.</div>`,
+  {title:"Tu foto",left:"Cancelar",right:"Analizar",onRight:go});
+  function go(){const note=($("#pNote")?$("#pNote").value:"").trim();
+    openReview({preview:ph.preview,b64:ph.b64});R.thumb=ph.thumb;analyze("photo",note)}
+  $("#pGo").onclick=go;
+}
 
 /* ---------- review ---------- */
 let R=null;
@@ -54,7 +66,7 @@ function renderReview(){
   ${!R.loading&&R.note?`<div class="note">${esc(R.note)}${confTxt?` · ${confTxt}`:""}</div>`:""}
   <input class="field" id="rName" placeholder="Nombre del platillo" value="${esc(R.name)}">
   ${segHTML("rMeal",MEALS.map(([k,n])=>[k,n]),R.meal,"margin:10px 0 4px")}
-  ${S.apiKey&&(R.b64||R.items.length)&&(!R.loading||R.b64)?`<div class="sec">${R.loading?"¿Algo que la foto no muestre?":"Corregir con IA"}</div><div class="refine"><input class="field" id="rHint" placeholder="${R.loading?"Ej. es de dieta, sin aceite, era hamburguesa":"Ej. eran 3 tortillas, sin aceite"}" value="${esc(R.hintDraft||"")}" enterkeyhint="send"><button id="rRedo">Aplicar</button></div>`:""}
+  ${S.apiKey&&(R.b64||R.items.length)&&!R.loading?`<div class="sec">Corregir con IA</div><div class="refine"><input class="field" id="rHint" placeholder="Ej. eran 3 tortillas, sin aceite" value="${esc(R.hintDraft||"")}" enterkeyhint="send"><button id="rRedo">Aplicar</button></div>`:""}
   ${R.items.length||!R.loading?`<div class="sec">Alimentos</div>`:""}
   <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><input data-f="nombre" value="${esc(i.nombre)}" placeholder="Alimento"><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
     ${i.porcion||i.gramos?`<div class="por">${esc(i.porcion)}${i.gramos&&!new RegExp("\\b"+r0(i.gramos)+"\\s*g").test(i.porcion||"")?`${i.porcion?" · ":""}~${r0(i.gramos)} g`:""}</div>`:""}
