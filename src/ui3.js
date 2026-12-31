@@ -117,7 +117,7 @@ function renderReview(){
   ${segHTML("rMeal",MEALS.map(([k,n])=>[k,n]),R.meal,"margin:10px 0 4px")}
   ${S.apiKey&&(R.b64||R.items.length)&&!R.loading?`<div class="sec">Corregir con IA</div><div class="refine"><input class="field" id="rHint" placeholder="Ej. eran 3 tortillas, sin aceite" value="${esc(R.hintDraft||"")}" enterkeyhint="send"><button id="rRedo">Aplicar</button></div>`:""}
   ${R.items.length||!R.loading?`<div class="sec">Alimentos</div>`:""}
-  <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><input data-f="nombre" value="${esc(i.nombre)}" placeholder="Alimento"><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
+  <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><textarea data-f="nombre" rows="1" placeholder="Alimento">${esc(i.nombre)}</textarea><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
     ${i.porcion||i.gramos?`<div class="por">${esc(i.porcion)}${i.gramos&&!new RegExp("\\b"+r0(i.gramos)+"\\s*g").test(i.porcion||"")?`${i.porcion?" · ":""}~${r0(i.gramos)} g`:""}</div>`:""}
     <div class="nums">${[["kcal","Kcal","--red"],["p","Prot","--green"],["c","Carb","--orange"],["f","Grasa","--purple"]].map(([f,l,c])=>`<label style="color:var(${c})">${l}<input inputmode="decimal" data-f="${f}" value="${i[f]||""}"></label>`).join("")}</div></div>`).join("")}</div>
   ${R.loading?"":`<button class="addrow" id="rAdd">${ic("plus")}Agregar alimento</button>`}
@@ -139,6 +139,10 @@ function renderReview(){
   $("#rMultIn").oninput=e=>{const v=num(e.target.value.replace(",","."));if(v>0)setMult(v,"input")};
   $("#rMultIn").onblur=e=>{e.target.value=fmtMult(R.mult)};
   document.querySelectorAll("#rMultQ button").forEach(b=>b.onclick=()=>{setMult(+b.dataset.v);hap()});
+  const fit=t=>{t.style.height="auto";t.style.height=t.scrollHeight+"px"};
+  document.querySelectorAll('#rItems textarea').forEach(fit);
+  $("#rItems").addEventListener("keydown",e=>{if(e.target.tagName==="TEXTAREA"&&e.key==="Enter"){e.preventDefault();e.target.blur()}});
+  $("#rItems").addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){e.target.value=e.target.value.replace(/\n/g," ");fit(e.target)}});
   $("#rItems").oninput=e=>{const el=e.target,card=el.closest(".item");if(!card)return;R.items[+card.dataset.ix][el.dataset.f]=el.value;updTotals();$("#snR").disabled=!R.items.length};
   $("#rItems").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;R.items.splice(+b.dataset.del,1);renderReview()};
   const add=$("#rAdd");if(add)add.onclick=()=>{R.items.push(blankItem());renderReview();const ins=document.querySelectorAll('#rItems [data-f="nombre"]');if(ins.length)ins[ins.length-1].focus()};

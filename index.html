@@ -111,7 +111,7 @@ main{max-width:600px;margin:0 auto;padding:0 var(--pad)}
 .list.icons .row+.row::before{left:66px}
 button.row:active,a.row:active{background:var(--card2)}
 .row .main{flex:1;min-width:0}
-.row .t1{font-size:var(--fs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t1{font-size:var(--fs);overflow-wrap:anywhere;line-height:1.3}
 .row .t2{font-size:var(--fs-sm);color:var(--sec);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .val{font-family:var(--round);font-size:var(--fs);font-weight:600;white-space:nowrap;flex:none}
 .row .val small{font-size:13px;color:var(--sec);font-weight:500}
@@ -435,7 +435,8 @@ html.pagelock{min-height:calc(100vh + 1px);min-height:calc(100lvh + 1px)}
 .catgrid button,.chips button,.amtrow .step,.action-list button,.prodhead .badgeic{transition:transform .15s ease,background-color .2s ease,border-color .2s ease}
 .catgrid button:active,.chips button:active,.amtrow .step:active,.action-list button:active{transform:scale(.95)}
 .snav .r:active,.snav .l:active{opacity:.5}
-.totals b{display:inline-block}
+.totals b{display:block;line-height:1.15}
+.totals span{display:block;margin-top:2px}
 .bump{animation:bump .32s cubic-bezier(.3,1.4,.5,1)}
 @keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
 .scanbox{animation:pop .4s cubic-bezier(.3,1.3,.5,1) both}
@@ -505,6 +506,8 @@ body.has-draft{padding-bottom:calc(var(--tabh) + var(--tabsafe) + 90px)}
 #startErr pre{white-space:pre-wrap;word-break:break-word;font-size:11px;color:#ff8a8a;background:#1c1c1e;border-radius:12px;padding:12px;max-height:40vh;overflow:auto;margin:0 0 16px}
 #startErr button{display:block;width:100%;padding:14px;border-radius:14px;background:#0a84ff;color:#fff;font-size:17px;font-weight:600;margin-bottom:10px}
 #startErr button.ghost{background:#2c2c2e}
+
+.item .top textarea{flex:1;background:transparent;border:0;outline:none;font:inherit;font-weight:600;min-width:0;padding:2px 0;resize:none;overflow:hidden;line-height:1.3;color:inherit;field-sizing:content}
 
 </style>
 </head>
@@ -1705,7 +1708,7 @@ function renderReview(){
   ${segHTML("rMeal",MEALS.map(([k,n])=>[k,n]),R.meal,"margin:10px 0 4px")}
   ${S.apiKey&&(R.b64||R.items.length)&&!R.loading?`<div class="sec">Corregir con IA</div><div class="refine"><input class="field" id="rHint" placeholder="Ej. eran 3 tortillas, sin aceite" value="${esc(R.hintDraft||"")}" enterkeyhint="send"><button id="rRedo">Aplicar</button></div>`:""}
   ${R.items.length||!R.loading?`<div class="sec">Alimentos</div>`:""}
-  <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><input data-f="nombre" value="${esc(i.nombre)}" placeholder="Alimento"><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
+  <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><textarea data-f="nombre" rows="1" placeholder="Alimento">${esc(i.nombre)}</textarea><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
     ${i.porcion||i.gramos?`<div class="por">${esc(i.porcion)}${i.gramos&&!new RegExp("\\b"+r0(i.gramos)+"\\s*g").test(i.porcion||"")?`${i.porcion?" · ":""}~${r0(i.gramos)} g`:""}</div>`:""}
     <div class="nums">${[["kcal","Kcal","--red"],["p","Prot","--green"],["c","Carb","--orange"],["f","Grasa","--purple"]].map(([f,l,c])=>`<label style="color:var(${c})">${l}<input inputmode="decimal" data-f="${f}" value="${i[f]||""}"></label>`).join("")}</div></div>`).join("")}</div>
   ${R.loading?"":`<button class="addrow" id="rAdd">${ic("plus")}Agregar alimento</button>`}
@@ -1727,6 +1730,10 @@ function renderReview(){
   $("#rMultIn").oninput=e=>{const v=num(e.target.value.replace(",","."));if(v>0)setMult(v,"input")};
   $("#rMultIn").onblur=e=>{e.target.value=fmtMult(R.mult)};
   document.querySelectorAll("#rMultQ button").forEach(b=>b.onclick=()=>{setMult(+b.dataset.v);hap()});
+  const fit=t=>{t.style.height="auto";t.style.height=t.scrollHeight+"px"};
+  document.querySelectorAll('#rItems textarea').forEach(fit);
+  $("#rItems").addEventListener("keydown",e=>{if(e.target.tagName==="TEXTAREA"&&e.key==="Enter"){e.preventDefault();e.target.blur()}});
+  $("#rItems").addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){e.target.value=e.target.value.replace(/\n/g," ");fit(e.target)}});
   $("#rItems").oninput=e=>{const el=e.target,card=el.closest(".item");if(!card)return;R.items[+card.dataset.ix][el.dataset.f]=el.value;updTotals();$("#snR").disabled=!R.items.length};
   $("#rItems").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;R.items.splice(+b.dataset.del,1);renderReview()};
   const add=$("#rAdd");if(add)add.onclick=()=>{R.items.push(blankItem());renderReview();const ins=document.querySelectorAll('#rItems [data-f="nombre"]');if(ins.length)ins[ins.length-1].focus()};
