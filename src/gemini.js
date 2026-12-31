@@ -111,14 +111,14 @@ async function gemini(parts,signal,onStatus){
   }
   return result.text;
 }
-const SCHEMA=`{"platillo":"nombre corto del platillo","fraccion":1,"items":[{"nombre":"alimento","porcion":"descripción de la porción, p. ej. 2 piezas o 1 taza","porciones":1,"gramos":0,"kcal":0,"p":0,"c":0,"f":0}],"confianza":"alta|media|baja","nota":"una frase breve con supuestos importantes o vacía"}`;
+const SCHEMA=`{"platillo":"nombre corto del platillo","fraccion":1,"items":[{"nombre":"alimento","porcion":"descripción de la porción, p. ej. 2 piezas o 1 taza","porciones":1,"fijo":false,"gramos":0,"kcal":0,"p":0,"c":0,"f":0}],"confianza":"alta|media|baja","nota":"una frase breve con supuestos importantes o vacía"}`;
 function buildPrompt(kind,text,prev){
   let s=`Eres un nutriólogo experto en cocina mexicana y en tablas de composición de alimentos (SMAE y USDA). Responde en español. `;
   s+=kind==="photo"?`Analiza la foto de comida adjunta. Identifica cada alimento visible, estima la porción en gramos según el tamaño del plato y los utensilios, y calcula kcal, proteína (p), carbohidratos (c) y grasa (f) en gramos para esa porción. Considera aceite o grasa de cocción cuando sea evidente (frito, guisado). `
     :`El usuario describe lo que comió: "${text}". Desglosa cada alimento, asume porciones típicas en México si no las indica, y calcula kcal, proteína (p), carbohidratos (c) y grasa (f) en gramos. `;
   if(kind==="photo"&&text)s+=`El usuario agrega este contexto, que tiene prioridad sobre lo que veas: "${text}". `;
   if(prev)s+=`Esta es tu estimación previa, corrígela con el contexto: ${JSON.stringify(prev)}. `;
-  s+=`En cada alimento, "porciones" es cuántas unidades o porciones hay (3 tacos → 3, media tortilla → 0.5, una taza → 1) y gramos, kcal, p, c y f son el total de esas porciones. Si el usuario dice que solo comió una parte del platillo (la mitad, media porción, un tercio, casi todo), pon esa fracción en "fraccion" (0.5, 0.33, 0.75) y deja los alimentos con la cantidad completa servida, sin reducirlos; si no lo dice, fraccion es 1. `;
+  s+=`En cada alimento, "porciones" es cuántas unidades o porciones hay (3 tacos → 3, media tortilla → 0.5, una taza → 1) y gramos, kcal, p, c y f son el total de esas porciones. Si el usuario dice que solo comió una parte del platillo (la mitad, media porción, un tercio, casi todo), pon esa fracción en "fraccion" (0.5, 0.33, 0.75) y deja los alimentos con la cantidad completa servida, sin reducirlos; si no lo dice, fraccion es 1. Marca "fijo": true en lo que no aumentaría ni disminuiría si se sirviera más o menos del platillo, por ejemplo el aceite o la grasa de cocción, una bebida o un postre aparte, una salsa, aderezo o azúcar que se agrega al gusto, o una cantidad exacta que el usuario indicó; lo demás va en false. `;
   s+=`Verifica que kcal sea aproximadamente 4*p + 4*c + 9*f. Si no hay comida, devuelve items vacío y explica en nota. Responde solo con JSON válido con esta forma exacta, números sin unidades: ${SCHEMA}`;
   return s;
 }
@@ -126,7 +126,7 @@ function normalize(text){
   let res={};
   try{res=JSON.parse(text)}catch(e){const m=String(text).match(/\{[\s\S]*\}/);if(m){try{res=JSON.parse(m[0])}catch(e2){}}}
   if(Array.isArray(res))res=res[0]||{};
-  const items=(Array.isArray(res.items)?res.items:[]).map(i=>({nombre:String(i.nombre||"Alimento"),porcion:String(i.porcion||""),q:(q=>q>=.1&&q<=50?Math.round(q*100)/100:1)(num(i.porciones)||1),gramos:num(i.gramos),kcal:r0(num(i.kcal)),p:Math.round(num(i.p)*10)/10,c:Math.round(num(i.c)*10)/10,f:Math.round(num(i.f)*10)/10})).map(i=>({...i,q0:i.q}));
+  const items=(Array.isArray(res.items)?res.items:[]).map(i=>({nombre:String(i.nombre||"Alimento"),porcion:String(i.porcion||""),q:(q=>q>=.1&&q<=50?Math.round(q*100)/100:1)(num(i.porciones)||1),fijo:i.fijo===true||i.fijo==='true',gramos:num(i.gramos),kcal:r0(num(i.kcal)),p:Math.round(num(i.p)*10)/10,c:Math.round(num(i.c)*10)/10,f:Math.round(num(i.f)*10)/10})).map(i=>({...i,q0:i.q}));
   const fr=num(res.fraccion);
   return {mult:fr>=.1&&fr<=10?Math.round(fr*100)/100:1,name:String(res.platillo||items.map(i=>i.nombre).slice(0,2).join(" con ")||"Comida"),items,conf:res.confianza||"",note:res.nota||""};
 }
@@ -146,7 +146,7 @@ async function analyze(kind,text){
   const shown=()=>R===rr;
   rr.loading=true;rr.error="";if(shown())renderReview();
   const ac=new AbortController();rr.abort=ac;
-  const prev=rr.items.length?{platillo:rr.name,fraccion:rr.mult||1,items:rr.items.map(i=>({nombre:i.nombre,porcion:i.porcion,porciones:num(i.q)||1,gramos:num(i.gramos),kcal:num(i.kcal),p:num(i.p),c:num(i.c),f:num(i.f)}))}:null;
+  const prev=rr.items.length?{platillo:rr.name,fraccion:1,items:rr.items.map(i=>({nombre:i.nombre,porcion:i.porcion,porciones:Math.round((num(i.q)||1)*100)/100,fijo:!!i.fijo,gramos:num(i.gramos),kcal:num(i.kcal),p:num(i.p),c:num(i.c),f:num(i.f)}))}:null;
   const parts=[{text:buildPrompt(rr.b64?"photo":"text",text,prev)}];
   if(rr.b64)parts.push({inlineData:{mimeType:"image/jpeg",data:rr.b64}});
   const t0=Date.now();rr.status="";rr.t0=t0;
@@ -156,7 +156,7 @@ async function analyze(kind,text){
     if(rr.abort!==ac)return;
     const n=normalize(out);
     if(!prev||!rr.nameTouched)rr.name=n.name;
-    rr.items=n.items;rr.mult=n.mult;rr.conf=n.conf;rr.note=n.note;
+    rr.items=n.items;rr.plate=n.mult!==1?Math.round((prev?(rr.plate||1):1)*n.mult*100)/100:(prev?(rr.plate||1):1);if(n.mult!==1)rr.items.forEach(it=>{if(!it.fijo)scaleItem(it,n.mult)});rr.conf=n.conf;rr.note=n.note;
     if(!n.items.length&&!n.note)rr.error="No identifiqué alimentos. Intenta otra foto o captura a mano.";
   }catch(e){
     if(rr.abort!==ac||e.name==="AbortError")return;

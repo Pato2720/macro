@@ -99,10 +99,16 @@ function resumeDraft(){
 /* ---------- review ---------- */
 let R=null;
 function openReview(o){
-  if(o.entry){const e=o.entry;R={id:e.id,ts:e.ts,editing:true,name:e.name,meal:e.meal,items:(e.items||[]).map(x=>({...x})),mult:e.mult||1,thumb:e.thumb||"",preview:e.thumb||"",conf:e.conf||"",note:"",nameTouched:true}}
-  else R={id:uid(),ts:Date.now(),editing:false,name:"",meal:guessMeal(),items:[],mult:1,thumb:"",preview:o.preview||"",b64:o.b64||"",conf:"",note:"",nameTouched:false};
+  if(o.entry){const e=o.entry;R={id:e.id,ts:e.ts,editing:true,name:e.name,meal:e.meal,items:(e.items||[]).map(x=>(e.mult&&e.mult!==1)?scaleItem({...x},e.mult):{...x}),mult:1,plate:(e.mult&&e.mult!==1)?e.mult:(e.plate||1),thumb:e.thumb||"",preview:e.thumb||"",conf:e.conf||"",note:"",nameTouched:true}}
+  else R={id:uid(),ts:Date.now(),editing:false,name:"",meal:guessMeal(),items:[],mult:1,plate:1,thumb:"",preview:o.preview||"",b64:o.b64||"",conf:"",note:"",nameTouched:false};
   renderReview();
 }
+const r1=v=>Math.round(num(v)*10)/10;
+// scale one food: its macros, grams and portion count all move together
+function scaleItem(it,k){["kcal","p","c","f"].forEach(f=>{if(it[f]!==""&&it[f]!=null)it[f]=num(it[f])*k});if(num(it.gramos))it.gramos=num(it.gramos)*k;it.q=(num(it.q)||1)*k;return it}
+function refreshCard(card,it){["kcal","p","c","f"].forEach(f=>{const inp=card.querySelector(`[data-f="${f}"]`);if(inp&&it[f]!==""&&it[f]!=null)inp.value=r1(it[f])});
+  const por=card.querySelector(".por");if(por)por.innerHTML=porTxt(it);
+  const qi=card.querySelector("[data-qi]");if(qi&&document.activeElement!==qi)qi.value=fmtMult(Math.round((num(it.q)||1)*100)/100)}
 function porTxt(i){const q=num(i.q)||1,g=num(i.gramos),changed=Math.abs(q-(num(i.q0)||1))>.001;
   const por=changed?`${fmtMult(q)} ${multTxt(q)}`:(i.porcion||"");
   return esc(por)+(g&&!new RegExp("\\b"+r0(g)+"\\s*g").test(por)?`${por?" · ":""}~${r0(g)} g`:"")}
@@ -119,15 +125,15 @@ function renderReview(){
   ${segHTML("rMeal",MEALS.map(([k,n])=>[k,n]),R.meal,"margin:10px 0 12px")}
   ${R.items.length||!R.loading?`<div class="totals" id="rTot" style="margin:2px 0 12px"></div>`:""}
   <div class="sec" style="margin-top:0">Porción que comiste</div>
-  <div class="amtrow"><button class="step" id="rMinus" aria-label="Menos">${ic("minus")}</button><input class="field num" id="rMultIn" inputmode="decimal" value="${fmtMult(R.mult)}"><span class="unit" id="rMultTxt">${multTxt(R.mult)}</span><button class="step" id="rPlus" aria-label="Más">${ic("plus")}</button></div>
-  <div class="chips mini" id="rMultQ">${[[.5,"½"],[1,"1"],[1.5,"1½"],[2,"2"],[3,"3"],[4,"4"]].map(([v,l])=>`<button data-v="${v}" class="${+v===+R.mult?"on":""}">${l}</button>`).join("")}</div>
+  <div class="amtrow"><button class="step" id="rMinus" aria-label="Menos">${ic("minus")}</button><input class="field num" id="rMultIn" inputmode="decimal" value="${fmtMult(R.plate)}"><span class="unit" id="rMultTxt">${multTxt(R.plate)}</span><button class="step" id="rPlus" aria-label="Más">${ic("plus")}</button></div>
+  <div class="chips mini" id="rMultQ">${[[.5,"½"],[1,"1"],[1.5,"1½"],[2,"2"],[3,"3"],[4,"4"]].map(([v,l])=>`<button data-v="${v}" class="${+v===+R.plate?"on":""}">${l}</button>`).join("")}</div>
   <div style="height:14px"></div>
   ${S.apiKey&&(R.b64||R.items.length)&&!R.loading?`<div class="sec">Corregir con IA</div><div class="refine"><input class="field" id="rHint" placeholder="Ej. eran 3 tortillas, sin aceite" value="${esc(R.hintDraft||"")}" enterkeyhint="send"><button id="rRedo">Aplicar</button></div>`:""}
   ${R.items.length||!R.loading?`<div class="sec">Alimentos</div>`:""}
   <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><textarea data-f="nombre" rows="1" placeholder="Alimento">${esc(i.nombre)}</textarea><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
     ${i.porcion||i.gramos?`<div class="por">${porTxt(i)}</div>`:""}
-    <div class="iq"><span>Porciones</span><button class="step sm" data-q="-1" aria-label="Menos">${ic("minus")}</button><input class="num" inputmode="decimal" data-qi value="${fmtMult(num(i.q)||1)}"><button class="step sm" data-q="1" aria-label="Más">${ic("plus")}</button></div>
-    <div class="nums">${[["kcal","Kcal","--red"],["p","Prot","--green"],["c","Carb","--orange"],["f","Grasa","--purple"]].map(([f,l,c])=>`<label style="color:var(${c})">${l}<input inputmode="decimal" data-f="${f}" value="${i[f]||""}"></label>`).join("")}</div></div>`).join("")}</div>
+    <div class="iq"><span>Porciones</span><button class="fix ${i.fijo?"on":""}" data-fix title="No cambia al mover la porción total">Fija</button><button class="step sm" data-q="-1" aria-label="Menos">${ic("minus")}</button><input class="num" inputmode="decimal" data-qi value="${fmtMult(Math.round((num(i.q)||1)*100)/100)}"><button class="step sm" data-q="1" aria-label="Más">${ic("plus")}</button></div>
+    <div class="nums">${[["kcal","Kcal","--red"],["p","Prot","--green"],["c","Carb","--orange"],["f","Grasa","--purple"]].map(([f,l,c])=>`<label style="color:var(${c})">${l}<input inputmode="decimal" data-f="${f}" value="${i[f]===""||i[f]==null?"":r1(i[f])||""}"></label>`).join("")}</div></div>`).join("")}</div>
   ${R.loading?"":`<button class="addrow" id="rAdd">${ic("plus")}Agregar alimento</button>`}
   ${R.editing?`<button class="btn gray danger" style="margin-top:18px" id="rDel">${ic("trash")}Eliminar registro</button>`:""}`;
   openSheet(html,{title:R.editing?"Editar comida":"Revisa tu comida",right:R.editing?"Guardar":"Registrar",rightDisabled:R.loading||!R.items.length,onRight:saveReview});
@@ -136,13 +142,14 @@ function renderReview(){
   $("#rName").oninput=e=>{R.name=e.target.value;R.nameTouched=true};
   bindSeg("rMeal",v=>{R.meal=v});
   // how many of these you ate: any amount, by halves with − and +, or typed
-  const setMult=(v,from)=>{v=Math.round(Math.max(0.25,Math.min(50,v))*100)/100;const old=R.mult;R.mult=v;
+  const setMult=(v,from)=>{v=Math.round(Math.max(0.25,Math.min(50,v))*100)/100;const old=R.plate||1;if(v===old)return;R.plate=v;const k=v/old;
+    document.querySelectorAll("#rItems .item").forEach(card=>{const it=R.items[+card.dataset.ix];if(it&&!it.fijo){scaleItem(it,k);refreshCard(card,it)}});
     const inp=$("#rMultIn");if(from!=="input")inp.value=fmtMult(v);$("#rMultTxt").textContent=multTxt(v);
-    document.querySelectorAll("#rMultQ button").forEach(b=>b.classList.toggle("on",+b.dataset.v===v));updTotals(old)};
-  $("#rMinus").onclick=()=>{setMult(R.mult>1?R.mult-0.5:R.mult-0.25);hap()};
-  $("#rPlus").onclick=()=>{setMult(R.mult<1?R.mult+0.25:R.mult+0.5);hap()};
+    document.querySelectorAll("#rMultQ button").forEach(b=>b.classList.toggle("on",+b.dataset.v===v));updTotals()};
+  $("#rMinus").onclick=()=>{setMult(R.plate>1?R.plate-0.5:R.plate-0.25);hap()};
+  $("#rPlus").onclick=()=>{setMult(R.plate<1?R.plate+0.25:R.plate+0.5);hap()};
   $("#rMultIn").oninput=e=>{const v=num(e.target.value.replace(",","."));if(v>0)setMult(v,"input")};
-  $("#rMultIn").onblur=e=>{e.target.value=fmtMult(R.mult)};
+  $("#rMultIn").onblur=e=>{e.target.value=fmtMult(R.plate)};
   document.querySelectorAll("#rMultQ button").forEach(b=>b.onclick=()=>{setMult(+b.dataset.v);hap()});
   const fit=t=>{t.style.height="auto";t.style.height=t.scrollHeight+"px"};
   document.querySelectorAll('#rItems textarea').forEach(fit);
@@ -150,11 +157,9 @@ function renderReview(){
   $("#rItems").addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){e.target.value=e.target.value.replace(/\n/g," ");fit(e.target)}});
   $("#rItems").oninput=e=>{const el=e.target,card=el.closest(".item");if(!card||el.matches("[data-qi]"))return;R.items[+card.dataset.ix][el.dataset.f]=el.value;updTotals();$("#snR").disabled=!R.items.length};
   // portions per food: the numbers shown are for the whole amount, so they scale with it
-  const setQ=(card,q)=>{const it=R.items[+card.dataset.ix],old=num(it.q)||1;q=Math.round(Math.max(.25,Math.min(50,q))*100)/100;if(q===old)return;
-    const k=q/old,rd=v=>Math.round(num(v)*k*10)/10;
-    ["kcal","p","c","f"].forEach(f=>{if(it[f]!==""&&it[f]!=null){it[f]=rd(it[f]);const inp=card.querySelector(`[data-f="${f}"]`);if(inp)inp.value=it[f]}});
-    if(num(it.gramos))it.gramos=rd(it.gramos);it.q=q;const por=card.querySelector(".por");if(por)por.innerHTML=porTxt(it);
-    const qi=card.querySelector("[data-qi]");if(document.activeElement!==qi)qi.value=fmtMult(q);updTotals()};
+  const setQ=(card,q)=>{const it=R.items[+card.dataset.ix],old=num(it.q)||1;q=Math.round(Math.max(.25,Math.min(50,q))*100)/100;if(Math.abs(q-old)<.001)return;
+    scaleItem(it,q/old);it.q=q;refreshCard(card,it);updTotals()};
+  $("#rItems").addEventListener("click",e=>{const b=e.target.closest("[data-fix]");if(!b)return;const it=R.items[+b.closest(".item").dataset.ix];it.fijo=!it.fijo;b.classList.toggle("on",it.fijo);hap()});
   $("#rItems").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(!b)return;const card=b.closest(".item"),q=num(R.items[+card.dataset.ix].q)||1,d=+b.dataset.q;
     setQ(card,d>0?(q<1?q+.25:q+.5):(q>1?q-.5:q-.25));hap()});
   $("#rItems").addEventListener("change",e=>{if(!e.target.matches("[data-qi]"))return;const card=e.target.closest(".item"),v=num(String(e.target.value).replace(",","."));if(v>0)setQ(card,v);e.target.value=fmtMult(num(R.items[+card.dataset.ix].q)||1)});
@@ -174,14 +179,14 @@ function renderReview(){
   const del=$("#rDel");if(del)del.onclick=()=>{if(del.dataset.sure){R.saved=true;S.day.entries=S.day.entries.filter(x=>x.id!==R.id);closeSheet();saveDay();toast("Registro eliminado")}else{del.dataset.sure="1";del.innerHTML=ic("trash")+"Toca otra vez para confirmar"}};
 }
 function updTotals(){
-  const t=totalsOf(R.items,R.mult);const el=$("#rTot");if(!el)return;
+  const t=totalsOf(R.items,1);const el=$("#rTot");if(!el)return;
   if(!el.firstChild)el.innerHTML=[["kcal","--red","kcal"],["p","--green","prot"],["c","--orange","carb"],["f","--purple","grasa"]].map(([k,c,l])=>`<div><b data-k="${k}" style="color:var(${c})">0</b><span>${l}</span></div>`).join("");
   el.querySelectorAll("b[data-k]").forEach(b=>{const to=r0(t[b.dataset.k]),from=+(b.dataset.v||0);b.dataset.v=to;animateNum(b,from,to,350)});
 }
 function saveReview(){
-  const items=R.items.filter(i=>String(i.nombre).trim()||num(i.kcal)).map(i=>({nombre:String(i.nombre).trim()||"Alimento",porcion:i.porcion||"",gramos:num(i.gramos),kcal:num(i.kcal),p:num(i.p),c:num(i.c),f:num(i.f),...(num(i.q)&&num(i.q)!==1?{q:num(i.q)}:{}),...(num(i.q0)&&num(i.q0)!==1?{q0:num(i.q0)}:{})}));
+  const items=R.items.filter(i=>String(i.nombre).trim()||num(i.kcal)).map(i=>({nombre:String(i.nombre).trim()||"Alimento",porcion:i.porcion||"",gramos:num(i.gramos),kcal:r0(num(i.kcal)),p:r1(i.p),c:r1(i.c),f:r1(i.f),...(i.fijo?{fijo:true}:{}),...(num(i.q)&&Math.abs(num(i.q)-1)>.001?{q:Math.round(num(i.q)*100)/100}:{}),...(num(i.q0)&&num(i.q0)!==1?{q0:num(i.q0)}:{})}));
   if(!items.length){toast("Agrega al menos un alimento");return}
-  const e={id:R.id,ts:R.ts,meal:R.meal,name:(R.name||"").trim()||items[0].nombre,items,mult:R.mult,thumb:R.thumb||"",conf:R.conf||""};
+  const e={id:R.id,ts:R.ts,meal:R.meal,name:(R.name||"").trim()||items[0].nombre,items,mult:1,...(R.plate&&R.plate!==1?{plate:R.plate}:{}),thumb:R.thumb||"",conf:R.conf||""};
   R.saved=true;if(DRAFT&&DRAFT.r===R)DRAFT=null;
   const ix=S.day.entries.findIndex(x=>x.id===e.id);
   if(ix>=0)S.day.entries[ix]=e;else S.day.entries.push(e);

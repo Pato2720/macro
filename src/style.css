@@ -497,3 +497,5 @@ body.has-draft{padding-bottom:calc(var(--tabh) + var(--tabsafe) + 90px)}
 .item .iq .step.sm{width:32px;height:32px;border-radius:50%;flex:none;background:var(--fill);display:grid;place-items:center;color:var(--text)}
 .item .iq .step.sm svg{width:16px;height:16px}
 .item .iq input{width:56px;height:32px;text-align:center;background:var(--card);border:0;border-radius:10px;color:var(--text);font-weight:600;font-size:15px;outline:none}
+.item .iq .fix{height:28px;padding:0 10px;border-radius:14px;background:var(--fill);color:var(--sec);font-size:12px;font-weight:600;margin-right:4px;transition:background-color .2s,color .2s}
+.item .iq .fix.on{background:color-mix(in srgb,var(--orange) 22%,transparent);color:var(--orange)}
