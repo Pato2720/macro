@@ -65,25 +65,51 @@ async function callModel(model,parts,signal){
     throw e;
   }finally{clearTimeout(t);signal&&signal.removeEventListener("abort",onAbort)}
 }
+/* Which model to ask, and how not to wait for a slow one:
+   - the model that answered fastest recently is asked first (remembered for 6 hours);
+   - if it has not answered after 12 s, a backup model is asked in parallel and the first answer wins
+     (the other request is cancelled), instead of waiting the full 45 s before trying another;
+   - an error (model gone, limit reached, server busy) moves on to the next model at once. */
+const HEDGE_MS=12000,FAST_MEMO=6*3600e3;
+function preferredModel(){const f=S.fast;if(f&&f.model&&f.until>Date.now())return f.model;return S.model||"gemini-flash-latest"}
+async function backupModels(exclude){
+  const list=await listModels(S.apiKey);
+  return [...list.filter(m=>/lite/.test(m)),...list.filter(m=>!/lite/.test(m))].filter(m=>!exclude.has(m));
+}
 async function gemini(parts,signal,onStatus){
   if(!S.apiKey)throw Object.assign(new Error(""),{kind:"nokey"});
-  let model=S.model||"gemini-flash-latest";
-  try{return await callModel(model,parts,signal)}
-  catch(e){
-    if(e.name==="AbortError")throw e;
-    if(!["model","limit","server","slow"].includes(e.kind))throw e;
-    onStatus&&onStatus(e.kind==="slow"?"Gemini va lento, probando otro modelo…":"Probando otro modelo…");
-    // find another model; after a timeout or a busy server, the lighter Flash-Lite models go first because they answer faster
-    let list=await listModels(S.apiKey);
-    if(e.kind==="slow"||e.kind==="server"||e.kind==="limit")list=[...list.filter(m=>/lite/.test(m)),...list.filter(m=>!/lite/.test(m))];
-    const tries=list.filter(m=>m!==model).slice(0,3);
-    let last=e;
-    for(const m of tries){
-      try{const out=await callModel(m,parts,signal);if(e.kind==="model"){S.model=m;saveSettings()}return out}
-      catch(e2){if(e2.name==="AbortError")throw e2;last=e2;if(e2.kind==="key")throw e2}
-    }
-    throw last;
+  const primary=preferredModel(),lanes=[];let hedge=0,primaryErr=null;
+  const result=await new Promise((resolve,reject)=>{
+    let done=false,pending=0,lastErr=null,backups=null;const started=new Set();
+    const finish=(fn,v)=>{if(done)return;done=true;fn(v)};
+    const launch=m=>{
+      started.add(m);pending++;
+      const ac=new AbortController(),on=()=>ac.abort();signal&&signal.addEventListener("abort",on);lanes.push(ac);
+      callModel(m,parts,ac.signal).then(text=>finish(resolve,{m,text}),e=>{
+        pending--;if(done)return;
+        if(signal&&signal.aborted)return finish(reject,e);
+        if(e.kind==="key"||e.kind==="nokey")return finish(reject,e);
+        if(m===primary)primaryErr=e;
+        lastErr=e;next(e.kind==="slow"?"Gemini va lento, probando otro modelo…":"Probando otro modelo…");
+      }).finally(()=>signal&&signal.removeEventListener("abort",on));
+    };
+    const next=async msg=>{
+      if(done)return;
+      if(!backups){try{backups=await backupModels(new Set([primary]))}catch(e){backups=[]}}
+      if(done)return;
+      const m=backups.find(x=>!started.has(x));
+      if(m&&started.size<4){onStatus&&onStatus(msg);launch(m)}
+      else if(pending<=0)finish(reject,lastErr||new Error("sin modelos"));
+    };
+    launch(primary);
+    hedge=setTimeout(()=>next("Gemini va lento, preguntando también a otro modelo…"),HEDGE_MS);
+  }).finally(()=>{clearTimeout(hedge);lanes.forEach(ac=>ac.abort())}); // cancel whichever request lost
+  // remember who answered: a model that no longer exists is replaced for good, a slow one is skipped for a while
+  if(result.m!==primary){
+    if(primaryErr&&primaryErr.kind==="model"&&primary===(S.model||"gemini-flash-latest"))S.model=result.m;
+    S.fast={model:result.m,until:Date.now()+FAST_MEMO};saveSettings();
   }
+  return result.text;
 }
 const SCHEMA=`{"platillo":"nombre corto del platillo","items":[{"nombre":"alimento","porcion":"descripción de la porción, p. ej. 2 piezas o 1 taza","gramos":0,"kcal":0,"p":0,"c":0,"f":0}],"confianza":"alta|media|baja","nota":"una frase breve con supuestos importantes o vacía"}`;
 function buildPrompt(kind,text,prev){
