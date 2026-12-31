@@ -7,7 +7,7 @@ root = os.path.join(d, "..")
 r = lambda n: open(os.path.join(d, n), encoding="utf-8").read()
 ORDER = ["ui1.js", "plat.js", "db.js", "ui2.js", "gemini.js", "images.js", "ui3.js", "barcode.js", "foods.js", "foodsearch.js", "backup.js", "guess.js",
          "salud.js", "setup.js", "profile.js", "cloud.js"]
-js = "\n".join(r(n) for n in ORDER) + "\nboot();\n})();\n"
+js = "\n".join(r(n) for n in ORDER) + "\n" + r("guard.js") + "\n})();\n"
 html = r("shell.html").replace("/*CSS*/", r("style.css")).replace("/*JS*/", js)
 
 if len(sys.argv) > 1 and sys.argv[1] == "android":
