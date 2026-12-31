@@ -58,7 +58,7 @@ function openPhotoPrep(ph,note0){
 }
 
 function fmtMult(v){return Number.isInteger(v)?String(v):String(Math.round(v*100)/100)}
-function multTxt(v){return v===1?"porción":"porciones"}
+function multTxt(v){return v<=1?"porción":"porciones"}
 /* ---------- drafts: a record closed without saving can be picked up again from + ---------- */
 let DRAFT=null;   // {kind:"review",r} | {kind:"prep",ph,note} | {kind:"desc",text} | {kind:"portion",prod,opt}
 function keepReviewDraft(){
@@ -103,8 +103,9 @@ function openReview(o){
   else R={id:uid(),ts:Date.now(),editing:false,name:"",meal:guessMeal(),items:[],mult:1,thumb:"",preview:o.preview||"",b64:o.b64||"",conf:"",note:"",nameTouched:false};
   renderReview();
 }
-function porTxt(i){const q=num(i.q)||1,g=num(i.gramos);
-  return esc(i.porcion||"")+(q!==1&&i.porcion?` × ${fmtMult(q)}`:"")+(g&&!new RegExp("\\b"+r0(g)+"\\s*g").test(i.porcion||"")?`${i.porcion?" · ":""}~${r0(g)} g`:"")}
+function porTxt(i){const q=num(i.q)||1,g=num(i.gramos),changed=Math.abs(q-(num(i.q0)||1))>.001;
+  const por=changed?`${fmtMult(q)} ${multTxt(q)}`:(i.porcion||"");
+  return esc(por)+(g&&!new RegExp("\\b"+r0(g)+"\\s*g").test(por)?`${por?" · ":""}~${r0(g)} g`:"")}
 function renderReview(){
   if(!R)return;
   const scroll=$("#sheetBody").scrollTop;
@@ -114,13 +115,13 @@ function renderReview(){
   ${R.loading?`<div class="loading"><div class="spin"></div><span id="aiStatus">${R.status||"Analizando tu comida…"}</span><span class="muted num" id="aiSecs" style="margin-left:6px"></span></div>`:""}
   ${R.error?`<div class="note danger">${esc(R.error)}</div>`:""}
   ${!R.loading&&R.note?`<div class="note">${esc(R.note)}${confTxt?` · ${confTxt}`:""}</div>`:""}
+  <input class="field" id="rName" placeholder="Nombre del platillo" value="${esc(R.name)}">
+  ${segHTML("rMeal",MEALS.map(([k,n])=>[k,n]),R.meal,"margin:10px 0 12px")}
   ${R.items.length||!R.loading?`<div class="totals" id="rTot" style="margin:2px 0 12px"></div>`:""}
   <div class="sec" style="margin-top:0">Porción que comiste</div>
   <div class="amtrow"><button class="step" id="rMinus" aria-label="Menos">${ic("minus")}</button><input class="field num" id="rMultIn" inputmode="decimal" value="${fmtMult(R.mult)}"><span class="unit" id="rMultTxt">${multTxt(R.mult)}</span><button class="step" id="rPlus" aria-label="Más">${ic("plus")}</button></div>
   <div class="chips mini" id="rMultQ">${[[.5,"½"],[1,"1"],[1.5,"1½"],[2,"2"],[3,"3"],[4,"4"]].map(([v,l])=>`<button data-v="${v}" class="${+v===+R.mult?"on":""}">${l}</button>`).join("")}</div>
   <div style="height:14px"></div>
-  <input class="field" id="rName" placeholder="Nombre del platillo" value="${esc(R.name)}">
-  ${segHTML("rMeal",MEALS.map(([k,n])=>[k,n]),R.meal,"margin:10px 0 4px")}
   ${S.apiKey&&(R.b64||R.items.length)&&!R.loading?`<div class="sec">Corregir con IA</div><div class="refine"><input class="field" id="rHint" placeholder="Ej. eran 3 tortillas, sin aceite" value="${esc(R.hintDraft||"")}" enterkeyhint="send"><button id="rRedo">Aplicar</button></div>`:""}
   ${R.items.length||!R.loading?`<div class="sec">Alimentos</div>`:""}
   <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><textarea data-f="nombre" rows="1" placeholder="Alimento">${esc(i.nombre)}</textarea><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
@@ -178,7 +179,7 @@ function updTotals(){
   el.querySelectorAll("b[data-k]").forEach(b=>{const to=r0(t[b.dataset.k]),from=+(b.dataset.v||0);b.dataset.v=to;animateNum(b,from,to,350)});
 }
 function saveReview(){
-  const items=R.items.filter(i=>String(i.nombre).trim()||num(i.kcal)).map(i=>({nombre:String(i.nombre).trim()||"Alimento",porcion:i.porcion||"",gramos:num(i.gramos),kcal:num(i.kcal),p:num(i.p),c:num(i.c),f:num(i.f),...(num(i.q)&&num(i.q)!==1?{q:num(i.q)}:{})}));
+  const items=R.items.filter(i=>String(i.nombre).trim()||num(i.kcal)).map(i=>({nombre:String(i.nombre).trim()||"Alimento",porcion:i.porcion||"",gramos:num(i.gramos),kcal:num(i.kcal),p:num(i.p),c:num(i.c),f:num(i.f),...(num(i.q)&&num(i.q)!==1?{q:num(i.q)}:{}),...(num(i.q0)&&num(i.q0)!==1?{q0:num(i.q0)}:{})}));
   if(!items.length){toast("Agrega al menos un alimento");return}
   const e={id:R.id,ts:R.ts,meal:R.meal,name:(R.name||"").trim()||items[0].nombre,items,mult:R.mult,thumb:R.thumb||"",conf:R.conf||""};
   R.saved=true;if(DRAFT&&DRAFT.r===R)DRAFT=null;
