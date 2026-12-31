@@ -132,7 +132,7 @@ function renderReview(){
   ${R.items.length||!R.loading?`<div class="sec">Alimentos</div>`:""}
   <div id="rItems">${R.items.map((i,ix)=>`<div class="item" data-ix="${ix}"><div class="top"><textarea data-f="nombre" rows="1" placeholder="Alimento">${esc(i.nombre)}</textarea><button class="x" data-del="${ix}" aria-label="Quitar">${ic("x")}</button></div>
     ${i.porcion||i.gramos?`<div class="por">${porTxt(i)}</div>`:""}
-    <div class="iq"><span>Porciones</span><button class="fix ${i.fijo?"on":""}" data-fix title="No cambia al mover la porción total">Fija</button><button class="step sm" data-q="-1" aria-label="Menos">${ic("minus")}</button><input class="num" inputmode="decimal" data-qi value="${fmtMult(Math.round((num(i.q)||1)*100)/100)}"><button class="step sm" data-q="1" aria-label="Más">${ic("plus")}</button></div>
+    <div class="iq"><span>Porciones</span><button class="step sm" data-q="-1" aria-label="Menos">${ic("minus")}</button><input class="num" inputmode="decimal" data-qi value="${fmtMult(Math.round((num(i.q)||1)*100)/100)}"><button class="step sm" data-q="1" aria-label="Más">${ic("plus")}</button></div>
     <div class="nums">${[["kcal","Kcal","--red"],["p","Prot","--green"],["c","Carb","--orange"],["f","Grasa","--purple"]].map(([f,l,c])=>`<label style="color:var(${c})">${l}<input inputmode="decimal" data-f="${f}" value="${i[f]===""||i[f]==null?"":r1(i[f])||""}"></label>`).join("")}</div></div>`).join("")}</div>
   ${R.loading?"":`<button class="addrow" id="rAdd">${ic("plus")}Agregar alimento</button>`}
   ${R.editing?`<button class="btn gray danger" style="margin-top:18px" id="rDel">${ic("trash")}Eliminar registro</button>`:""}`;
@@ -143,7 +143,7 @@ function renderReview(){
   bindSeg("rMeal",v=>{R.meal=v});
   // how many of these you ate: any amount, by halves with − and +, or typed
   const setMult=(v,from)=>{v=Math.round(Math.max(0.25,Math.min(50,v))*100)/100;const old=R.plate||1;if(v===old)return;R.plate=v;const k=v/old;
-    document.querySelectorAll("#rItems .item").forEach(card=>{const it=R.items[+card.dataset.ix];if(it&&!it.fijo){scaleItem(it,k);refreshCard(card,it)}});
+    document.querySelectorAll("#rItems .item").forEach(card=>{const it=R.items[+card.dataset.ix];if(it){scaleItem(it,k);refreshCard(card,it)}});
     const inp=$("#rMultIn");if(from!=="input")inp.value=fmtMult(v);$("#rMultTxt").textContent=multTxt(v);
     document.querySelectorAll("#rMultQ button").forEach(b=>b.classList.toggle("on",+b.dataset.v===v));updTotals()};
   $("#rMinus").onclick=()=>{setMult(R.plate>1?R.plate-0.5:R.plate-0.25);hap()};
@@ -159,7 +159,6 @@ function renderReview(){
   // portions per food: the numbers shown are for the whole amount, so they scale with it
   const setQ=(card,q)=>{const it=R.items[+card.dataset.ix],old=num(it.q)||1;q=Math.round(Math.max(.25,Math.min(50,q))*100)/100;if(Math.abs(q-old)<.001)return;
     scaleItem(it,q/old);it.q=q;refreshCard(card,it);updTotals()};
-  $("#rItems").addEventListener("click",e=>{const b=e.target.closest("[data-fix]");if(!b)return;const it=R.items[+b.closest(".item").dataset.ix];it.fijo=!it.fijo;b.classList.toggle("on",it.fijo);hap()});
   $("#rItems").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(!b)return;const card=b.closest(".item"),q=num(R.items[+card.dataset.ix].q)||1,d=+b.dataset.q;
     setQ(card,d>0?(q<1?q+.25:q+.5):(q>1?q-.5:q-.25));hap()});
   $("#rItems").addEventListener("change",e=>{if(!e.target.matches("[data-qi]"))return;const card=e.target.closest(".item"),v=num(String(e.target.value).replace(",","."));if(v>0)setQ(card,v);e.target.value=fmtMult(num(R.items[+card.dataset.ix].q)||1)});
@@ -184,7 +183,7 @@ function updTotals(){
   el.querySelectorAll("b[data-k]").forEach(b=>{const to=r0(t[b.dataset.k]),from=+(b.dataset.v||0);b.dataset.v=to;animateNum(b,from,to,350)});
 }
 function saveReview(){
-  const items=R.items.filter(i=>String(i.nombre).trim()||num(i.kcal)).map(i=>({nombre:String(i.nombre).trim()||"Alimento",porcion:i.porcion||"",gramos:num(i.gramos),kcal:r0(num(i.kcal)),p:r1(i.p),c:r1(i.c),f:r1(i.f),...(i.fijo?{fijo:true}:{}),...(num(i.q)&&Math.abs(num(i.q)-1)>.001?{q:Math.round(num(i.q)*100)/100}:{}),...(num(i.q0)&&num(i.q0)!==1?{q0:num(i.q0)}:{})}));
+  const items=R.items.filter(i=>String(i.nombre).trim()||num(i.kcal)).map(i=>({nombre:String(i.nombre).trim()||"Alimento",porcion:i.porcion||"",gramos:num(i.gramos),kcal:r0(num(i.kcal)),p:r1(i.p),c:r1(i.c),f:r1(i.f),...(num(i.q)&&Math.abs(num(i.q)-1)>.001?{q:Math.round(num(i.q)*100)/100}:{}),...(num(i.q0)&&num(i.q0)!==1?{q0:num(i.q0)}:{})}));
   if(!items.length){toast("Agrega al menos un alimento");return}
   const e={id:R.id,ts:R.ts,meal:R.meal,name:(R.name||"").trim()||items[0].nombre,items,mult:1,...(R.plate&&R.plate!==1?{plate:R.plate}:{}),thumb:R.thumb||"",conf:R.conf||""};
   R.saved=true;if(DRAFT&&DRAFT.r===R)DRAFT=null;
