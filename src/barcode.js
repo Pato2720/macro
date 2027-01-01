@@ -2,7 +2,9 @@
    Live camera scan -> product from Open Food Facts (free public database, no key) -> how much you ate -> saved.
    Not in the database: a photo of the nutrition table read by Gemini in one request, or typed by hand.
    Every product found or added is kept on the phone, so the next scan of it is instant and works offline. */
-const ZX_URL="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/iife/reader/index.js";
+// web / iPhone: the reader ships with the app (vendor/) and the service worker keeps it, so scanning works offline
+const ZX_LOCAL=ANDROID?"":new URL("vendor/zxing-reader-3.1.9",document.baseURI).href;
+const ZX_URL=ZX_LOCAL?ZX_LOCAL+".js":"https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/iife/reader/index.js";
 let PRODS=null;           // code -> product, kept in the DB under "productos"
 let scan=null;            // live scanner state
 let lastScan={code:"",t:0}; // the code just read: ignored for a few seconds when coming back to the scanner
@@ -29,6 +31,7 @@ function getDecoder(){
           return async src=>{const r=await bd.detect(src);return r.map(x=>x.rawValue)}}}catch(e){}
     }
     if(!window.ZXingWASM)await new Promise((res,rej)=>{const s=document.createElement("script");s.src=ZX_URL;s.onload=res;s.onerror=()=>rej(new Error("zx"));document.head.appendChild(s)});
+    if(ZX_LOCAL)ZXingWASM.prepareZXingModule({overrides:{locateFile:(f,pre)=>f.endsWith(".wasm")?ZX_LOCAL+".wasm":pre+f}});
     const opts={formats:["EAN-13","EAN-8","UPC-A","UPC-E"],tryHarder:true,maxNumberOfSymbols:1};
     return async src=>{
       const cv=src instanceof HTMLCanvasElement?src:null;if(!cv)return[];
